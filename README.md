@@ -290,6 +290,13 @@ The CRM has **two workspaces**, so each team sees only the tools it uses.
 
 ---
 
+## Bulk imports and email limits
+
+- **Imported leads never get the automatic welcome email or WhatsApp intro** (agents' automatic tasks are still created). Contact imported lists with a broadcast, which is sent gradually and needs approval.
+- **Daily limit for automatic marketing messages** (Settings → Automatic messages: daily limit, default 250 emails and 250 WhatsApp a day; 0 = no limit). Over the limit, the automation waits until the next day (company time); nothing is lost. Account, payment, KYC and security messages are never limited.
+- **Urgent first:** account, payment, KYC and security messages are sent before welcome and marketing messages.
+- **Email pauses instead of failing** when the provider refuses: at its sending limit (60 min), sender account refused (60 min) or SMTP port unreachable (15 min). Emails stay queued with the reason in the Message log, and a banner there shows the pause. Render's free plan blocks SMTP ports 25/465/587: use `EMAIL_PROVIDER=brevo`, `resend` or `sendgrid` (HTTPS API) there.
+
 ## Message templates and branding
 
 **Layout.** Every email goes through one layout, [lib/email-layout.js](lib/email-layout.js): logo on navy, the template body, then the footer. It's sent as multipart/alternative (plain text and HTML) with every provider. Tables, 600 px, inline CSS, no external fonts or scripts. In a body, a line starting with `•` becomes a list, URLs become links, and `{{button:Label|{{login_url}}}}` on its own line becomes a button.

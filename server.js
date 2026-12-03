@@ -60,7 +60,8 @@ const DUMMY_HASH = hashPassword(crypto.randomBytes(12).toString("hex")); // keep
 /* ------------------------------------------------------------- CRM + queue */
 // The database: Postgres (Neon) when DATABASE_URL is set, otherwise the SQLite file. Opened in boot() below.
 let store, crm;
-const sendQueue = [];
+const { createSendQueue } = require("./lib/send-queue.js");
+const sendQueue = createSendQueue(); // account/payment/KYC messages first; email pauses (not fails) when the provider is blocked or at its limit
 // One-click unsubscribe links in marketing emails: /unsubscribe?t=<lead id>.<signature>
 const unsubToken = id => Buffer.from(id).toString("base64url") + "." + crypto.createHmac("sha256", SESSION_SECRET).update("unsub:" + id).digest("base64url").slice(0, 22);
 async function openDatabase() {
@@ -78,7 +79,7 @@ async function openDatabaseRetry() {
 async function boot() {
   try { store = await openDatabaseRetry(); }
   catch (e) { console.error("✖ Couldn't open the database: " + e.message + (env("DATABASE_URL") ? "\n  Check DATABASE_URL in .env (run: node tools/pg-check.js)." : "")); process.exit(1); }
-  crm = createCRM({ store, hashPassword, verifyPassword, random: n => new Uint8Array(crypto.randomBytes(n)), onQueue: m => sendQueue.push(m.id), mt5Mode: () => mt5.cfg().mode,
+  crm = createCRM({ store, hashPassword, verifyPassword, random: n => new Uint8Array(crypto.randomBytes(n)), onQueue: m => sendQueue.push(m), mt5Mode: () => mt5.cfg().mode,
     hashToken: t => crypto.createHash("sha256").update(String(t)).digest("hex"),
     unsubscribeUrl: l => (crm.getSettings().site_url || "") + "/unsubscribe?t=" + unsubToken(l.id) });
   store.transaction(() => crm.ensureDefaults());
@@ -92,7 +93,7 @@ async function boot() {
     console.log(`✔ Admin user "${u}" created. It must choose a new password at first sign-in. Remove ADMIN_PASSWORD from .env now.`);
   }
   // Re-queue anything left unsent by a previous run
-  store.all("messages").filter(m => m.status === "queued").forEach(m => sendQueue.push(m.id));
+  store.all("messages").filter(m => m.status === "queued").sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(m => sendQueue.push(m));
 
   setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); }, 30000).unref();
   setTimeout(() => { store.transaction(() => crm.tick()); drainQueue(); }, 3000).unref();
@@ -105,12 +106,15 @@ for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, async () => { if (store
 
 // Every email goes out in the branded layout, as plain text and HTML together
 function sendBranded(to, msg) { const subject = msg.subject || "(no subject)", r = renderEmail(Object.assign({}, msg, { subject }), crm.getSettings()); return channels.sendEmail(to, subject, r.text, r.html); }
-let sending = false;
+let sending = false, resumeTimer = null;
+const PAUSE_MIN = { limit: 60, account: 60, blocked: 15 }; // how long email waits after the provider refuses
 async function drainQueue() {
   if (sending) return; sending = true;
   try {
-    while (sendQueue.length) {
-      const id = sendQueue.shift(), m = store.get("messages", id);
+    for (;;) {
+      const id = sendQueue.next(x => { const q = store.get("messages", x); return q && q.channel; });
+      if (!id) break;
+      const m = store.get("messages", id);
       if (!m || m.status !== "queued") continue;
       try {
         const r = m.channel === "email" ? await sendBranded(m.to, m) : await channels.sendWhatsApp(m);
@@ -118,7 +122,14 @@ async function drainQueue() {
       } catch (e) {
         m.attempts = (m.attempts || 0) + 1;
         if (e.notConfigured) store.transaction(() => crm.markMessage(m.id, "skipped", { error: e.message }));
-        else if (e.retry && m.attempts < 4) { store.put("messages", m); setTimeout(() => { sendQueue.push(m.id); drainQueue(); }, 60000 * m.attempts); }
+        else if (e.kind && PAUSE_MIN[e.kind] && m.attempts < 8) {
+          // Provider blocked / at its limit: keep this and every other email queued, pause email, try again later
+          m.error = String(e.message).slice(0, 300); store.put("messages", m); sendQueue.push(m, true);
+          const mins = PAUSE_MIN[e.kind], until = sendQueue.pause(m.channel, mins * 60000, m.error);
+          console.error(`Email paused for ${mins} min (${sendQueue.counts().urgent + sendQueue.counts().normal} waiting): ${m.error}`);
+          clearTimeout(resumeTimer); resumeTimer = setTimeout(drainQueue, Math.max(1000, until - Date.now() + 1000)); if (resumeTimer.unref) resumeTimer.unref();
+        }
+        else if (e.retry && m.attempts < 4) { store.put("messages", m); setTimeout(() => { sendQueue.push(m); drainQueue(); }, 60000 * m.attempts); }
         else store.transaction(() => crm.markMessage(m.id, "failed", { error: e.message }));
       }
     }
@@ -230,7 +241,7 @@ function serveStatic(req, res, pathname) {
 /* -------------------------------------------------------------------- RPC */
 // Every CRM screen calls one of these. Permissions are enforced inside the core.
 const RPC = {
-  meta: u => Object.assign(crm.meta(u), { channels: channels.status(), mode: "server", telephony: { mode: env("TELEPHONY_CLICK_URL") ? "click" : "tel" } }),
+  meta: u => Object.assign(crm.meta(u), { channels: channels.status(), send_queue: Object.assign(sendQueue.counts(), { paused: sendQueue.pausedInfo() }), mode: "server", telephony: { mode: env("TELEPHONY_CLICK_URL") ? "click" : "tel" } }),
   queue: u => crm.queue(u),
   listLeads: (u, f) => crm.listLeads(u, f), getLead: (u, id) => crm.getLead(u, id), addLead: (u, d) => crm.addLead(u, d),
   updateLead: (u, id, p) => crm.updateLead(u, id, p), changeStage: (u, id, s, o) => crm.changeStage(u, id, s, o),
