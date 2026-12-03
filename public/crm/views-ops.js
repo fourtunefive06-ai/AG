@@ -229,7 +229,7 @@
       const d = await API.call("getClient", r.id); if (!alive()) return;
       const x = d.client; C.setTitle(x.name);
       page.innerHTML = `<div class="c-card c-row" style="align-items:flex-start"><div><h2 style="font-size:22px">${esc(x.name)} ${x.status === "blocked" ? '<span class="c-tag">BLOCKED</span>' : ""}</h2><p class="muted">${esc(x.email)} · ${esc(x.dial_code)} ${esc(x.phone)} · ${esc(x.country)} · registered ${fDT(x.created_at)}</p>
-          <p style="margin-top:6px">${kycPill(x.kyc.status)} ${x.email_verified_at ? '<span class="c-pill plain" style="--c:var(--up)">Email confirmed</span>' : '<span class="c-pill plain">Email not confirmed</span>'} ${x.totp_enabled ? '<span class="c-pill plain" style="--c:var(--up)">2-step login on</span>' : ""} ${x.ib ? `<span class="c-pill plain" style="--c:var(--cta)">IB client · ${esc(x.ib.code)}</span>` : ""} ${x.is_partner ? `<span class="c-pill plain" style="--c:var(--cta)">Partner ${esc(x.is_partner)}</span>` : ""}</p></div><span class="sp"></span>
+          <p style="margin-top:6px">${kycPill(x.kyc.status)} ${x.email_verified_at ? '<span class="c-pill plain" style="--c:var(--up)">Email confirmed</span>' : '<span class="c-pill plain">Email not confirmed</span>'} ${x.totp_enabled ? '<span class="c-pill plain" style="--c:var(--up)">2-step login on</span>' : ""} ${x.ib ? `<span class="c-pill plain" style="--c:var(--cta)">IB client · ${esc(x.ib.code)}</span>` : ""} ${x.is_partner ? `<span class="c-pill plain" style="--c:var(--cta)">Partner ${esc(x.is_partner)}</span>` : ""}</p>${C.verifyBox(d.verify, x.id)}</div><span class="sp"></span>
           <div class="c-row">${x.lead_id ? `<a class="c-btn" href="${C.href("lead/" + x.lead_id)}">Sales lead ${esc(x.reference)}</a>` : ""}${d.can_ops ? `<button class="c-btn ${x.status === "blocked" ? "" : "danger"}" id="blk">${x.status === "blocked" ? "Unblock" : "Block client area"}</button>` : ""}</div></div>
         <div class="c-cols c2">
           <div class="c-card"><h3>Profile</h3><dl class="c-dl"><dt>Date of birth</dt><dd>${esc(x.dob || "—")}</dd><dt>Nationality</dt><dd>${esc(x.nationality || "—")}</dd><dt>Address</dt><dd>${esc([x.address, x.city, x.postcode].filter(Boolean).join(", ") || "—")}</dd><dt>Sales owner</dt><dd>${esc(x.owner_name || "—")}</dd><dt>Deposited</dt><dd class="mono">${money(x.deposits)}</dd><dt>Referral code</dt><dd class="mono">${esc(x.ref_code)}</dd></dl></div>
@@ -328,11 +328,31 @@ ${cy ? `<div class="c-card" style="max-width:980px"><b>CyrafaPay (Visa / Masterc
     },
   };
 
+  /* --------------------------------------------- email verification (staff) */
+  // Resend the verification link (admin, operations, sales managers, the client's own agent) or mark it verified (admin only)
+  C.verifyBox = (v, id) => {
+    if (!v || !id) return "";
+    if (v.verified) return v.by ? `<small class="muted" style="display:block">Email verified by ${esc(v.by)} without the link${v.note ? ": " + esc(v.note) : ""} · ${fDT(v.at)}</small>` : "";
+    if (!v.can_resend && !v.can_mark) return "";
+    return `<div class="c-row" style="gap:8px;margin-top:6px;flex-wrap:wrap">${v.can_resend ? `<button type="button" class="c-btn sm" data-vresend="${esc(id)}">Resend verification email</button>` : ""}${v.can_mark ? `<button type="button" class="c-btn sm" data-vmark="${esc(id)}">Mark email as verified</button>` : ""}${v.sent_at ? `<small class="muted">Last link sent ${ago(v.sent_at)}</small>` : ""}</div>`;
+  };
+  document.addEventListener("click", async e => {
+    const rs = e.target.closest("[data-vresend]"), mk = e.target.closest("[data-vmark]");
+    if (rs) {
+      rs.disabled = true;
+      try { const r = await API.call("resendVerifyEmail", rs.dataset.vresend); toast("Verification email sent to " + r.email); C.render(); }
+      catch (err) { toast(err.message); rs.disabled = false; }
+    } else if (mk) {
+      modal({ title: "Mark email as verified", body: `<p class="muted">Use this only when you're sure the address belongs to the client, e.g. confirmed on a call. The client won't need to click the link. Your name and reason are recorded on the client and in the lead timeline.</p>${field("Reason", inp("reason", "", 'placeholder="Confirmed by phone with the client"'))}`, submit: "Mark as verified",
+        onSubmit: async v => { await API.call("markEmailVerified", mk.dataset.vmark, v.reason); toast("Email marked as verified"); C.render(); } });
+    }
+  });
+
   /* ------------------------------------------------------------ lead page card */
   C.portalCard = d => {
     const p = d.portal; if (!p) return "";
     return `<div class="c-card"><h3>Client area ${C.isKyc() ? `<a class="c-btn sm" href="${C.href("client/" + p.client_id)}">Open</a>` : ""}</h3>
-      <dl class="c-dl"><dt>Registered</dt><dd>${fDT(p.created_at)}${p.email_verified ? "" : " · email not confirmed"}</dd><dt>Documents</dt><dd>${kycPill(p.kyc)}${p.kyc_reason ? `<small class="muted" style="display:block">${esc(p.kyc_reason)}</small>` : ""}</dd><dt>Last sign-in</dt><dd>${p.last_login_at ? ago(p.last_login_at) : "never"}</dd><dt>Deposited</dt><dd class="mono">${money(p.deposited)}${p.withdrawn ? " · withdrawn " + money(p.withdrawn) : ""}</dd></dl>
+      <dl class="c-dl"><dt>Registered</dt><dd>${fDT(p.created_at)}${p.email_verified ? "" : " · email not confirmed"}${C.verifyBox(p.verify, p.client_id)}</dd><dt>Documents</dt><dd>${kycPill(p.kyc)}${p.kyc_reason ? `<small class="muted" style="display:block">${esc(p.kyc_reason)}</small>` : ""}</dd><dt>Last sign-in</dt><dd>${p.last_login_at ? ago(p.last_login_at) : "never"}</dd><dt>Deposited</dt><dd class="mono">${money(p.deposited)}${p.withdrawn ? " · withdrawn " + money(p.withdrawn) : ""}</dd></dl>
       ${p.accounts.length ? p.accounts.map(a => `<div class="c-qitem"><div><b>${esc(a.type_name)}</b> <span class="c-tag ${a.kind === "live" ? "info" : ""}">${a.kind.toUpperCase()}</span> ${pPill(a.status)}<small class="mono">${esc(a.login || "")}${a.balance_at ? " · " + money(a.balance) + " · " + ago(a.balance_at) : ""}</small></div></div>`).join("") : ""}
       ${p.open_requests.length ? `<p style="font-size:13px;margin-top:8px"><b>In progress:</b> ${p.open_requests.map(o => `${esc(o.type)} ${money(o.amount)} (${esc((PST[o.status] || [o.status])[0])})`).join(", ")}</p>` : ""}</div>`;
   };
