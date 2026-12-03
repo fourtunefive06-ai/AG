@@ -61,6 +61,23 @@ const welcome = w => w.store.all("messages").filter(m => m.template_id === "tpl_
   ok(new Set(w4.store.all("leads").map(x => x.reference)).size === w4.store.all("leads").length, "references stay unique");
 }
 
+/* ---------- 1b. older imports: pending jobs and already-queued welcome messages are stopped too ---------- */
+{
+  const w = world();
+  // an import made before this rule: leads with source "import", welcome jobs scheduled normally
+  const old = Array.from({ length: 6 }, row).map(r => w.crm.createLead(w.crm.SYSTEM, r, { source: "import" }));
+  w.drain();
+  ok(welcome(w).length === 0 && w.store.all("jobs").filter(j => j.rule_id === "auto_welcome").every(j => /not sent: imported lead/.test(j.result)), "pending welcome jobs for older imports send nothing");
+  // a welcome email already queued for an imported lead (queued before the update)
+  const l = old[0]; w.store.put("messages", { id: "MQ1", lead_id: l.id, channel: "email", direction: "out", rule_id: "auto_welcome", template_id: "tpl_welcome_email", category: "marketing", to: l.email, subject: "Hi", body: "Hi", status: "queued", error: "", created_at: new Date().toISOString() });
+  ok(w.crm.skipQueuedImportWelcome("MQ1") === true && w.store.get("messages", "MQ1").status === "skipped" && /Imported lead/.test(w.store.get("messages", "MQ1").error), "an already-queued welcome email for an imported lead is skipped at send time");
+  const web = w.crm.createLead(w.crm.SYSTEM, row(), { source: "web" });
+  w.store.put("messages", { id: "MQ2", lead_id: web.id, channel: "email", direction: "out", rule_id: "auto_welcome", template_id: "tpl_welcome_email", category: "marketing", to: web.email, subject: "Hi", body: "Hi", status: "queued", error: "", created_at: new Date().toISOString() });
+  ok(w.crm.skipQueuedImportWelcome("MQ2") === false && w.store.get("messages", "MQ2").status === "queued", "a website lead's welcome email is still sent");
+  w.store.put("messages", { id: "MQ3", lead_id: l.id, channel: "email", direction: "out", rule_id: null, template_id: "tpl_portal_kyc_ok", category: "transactional", to: l.email, subject: "Hi", body: "Hi", status: "queued", error: "", created_at: new Date().toISOString() });
+  ok(w.crm.skipQueuedImportWelcome("MQ3") === false, "other emails to imported leads (account, KYC) still go");
+}
+
 /* ---------- 2. daily cap for automatic marketing messages ---------- */
 {
   const w = world();

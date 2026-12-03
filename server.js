@@ -116,6 +116,7 @@ async function drainQueue() {
       if (!id) break;
       const m = store.get("messages", id);
       if (!m || m.status !== "queued") continue;
+      if (store.transaction(() => crm.skipQueuedImportWelcome(m.id))) continue; // imported leads: no welcome / intro
       try {
         const r = m.channel === "email" ? await sendBranded(m.to, m) : await channels.sendWhatsApp(m);
         store.transaction(() => crm.markMessage(m.id, "sent", { provider_id: r.provider_id }));
