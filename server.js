@@ -280,7 +280,7 @@ const RPC = {
   decideBonusWithdrawal: (u, id, wid, ok, why) => crm.decideBonusWithdrawal(u, id, wid, ok, why), cancelBonus: (u, id, why) => crm.cancelBonus(u, id, why), listBonuses: (u, f) => crm.listBonuses(u, f),
   // operations back office (client area)
   listLifecycle: (u, f) => crm.listLifecycle(u, f), markTradingStarted: (u, id) => crm.markTradingStarted(u, id), listTradingAccounts: (u, f) => crm.listTradingAccounts(u, f),
-  opsOverview: u => crm.opsOverview(u), listClients: (u, f) => crm.listClients(u, f), getClient: (u, id) => crm.getClient(u, id), getClientFile: (u, id) => crm.getClientFile(u, id),
+  opsOverview: u => crm.opsOverview(u), listClients: (u, f) => crm.listClients(u, f), getClient: (u, id) => crm.getClient(u, id), markEmailVerified: (u, id, reason) => crm.staffVerifyEmail(u, id, reason), getClientFile: (u, id) => crm.getClientFile(u, id),
   setClientStatus: (u, id, st, why) => crm.setClientStatus(u, id, st, why), listKyc: (u, f) => crm.listKyc(u, f), decideKyc: (u, id, d, why) => crm.decideKyc(u, id, d, why),
   listAccountRequests: (u, f) => crm.listAccountRequests(u, f), openAccount: (u, id, d) => crm.openAccount(u, id, d), rejectAccount: (u, id, why) => crm.rejectAccount(u, id, why),
   setAccountPassword: (u, id, pw) => crm.setAccountPassword(u, id, pw), updateAccount: (u, id, d) => crm.updateAccount(u, id, d),
@@ -299,6 +299,12 @@ const RPC = {
 };
 // Actions that call out to other systems (async, outside the database transaction)
 const ASYNC_RPC = {
+  // Staff: send the client a new email-verification link (admin, operations, sales managers; agents for their own clients)
+  async resendVerifyEmail(u, clientId) {
+    const r = store.transaction(() => crm.staffResendVerify(u, clientId));
+    const dev = await sendClientLink("verify", r.email, r.first_name, r.verify_token, true);
+    return { ok: true, email: r.email, dev_link: dev || undefined };
+  },
   // Lists the B2BINPAY wallets so the admin can pick the wallet ID for a payment method
   async gatewayWallets(u) { if (u.role !== "admin") throw new CrmError("Only admins can see payment gateway wallets.", 403); return b2b.wallets(); },
   async dial(u, leadId) {
@@ -400,11 +406,17 @@ const regLimit = limiter(6, 60 * 60e3), forgotLimit = limiter(6, 60 * 60e3);
 const siteUrl = () => (crm.getSettings().site_url || "").replace(/\/+$/, "") || "http://localhost:" + PORT;
 const brand = () => ((crm.getSettings().portal || {}).brand) || "Absel Global";
 // Verification and reset links are emailed directly and never stored in the message log
-async function sendClientLink(kind, to, firstName, token) {
+// strict: throw when the email can't be sent (staff actions show the reason); otherwise only log it
+async function sendClientLink(kind, to, firstName, token, strict = false) {
   const link = siteUrl() + "/portal/#" + kind + "?t=" + encodeURIComponent(token);
   const mail = crm.systemEmail(kind === "verify" ? "tpl_sys_verify" : "tpl_sys_reset", { first_name: firstName, company: brand(), [kind === "verify" ? "verify_url" : "reset_url"]: link });
   try { await sendBranded(to, mail); return null; }
-  catch (e) { if (!IS_PROD) { console.log(`  [dev] ${kind} link for ${to}: ${link}`); return link; } console.error("Client email failed:", e.message); return null; }
+  catch (e) {
+    if (!IS_PROD) { console.log(`  [dev] ${kind} link for ${to}: ${link}`); return link; }
+    console.error("Client email failed:", e.message);
+    if (strict) throw new CrmError("The email couldn't be sent: " + e.message, 502);
+    return null;
+  }
 }
 const PORTAL_RPC = {
   me: c => { const m = crm.portalMe(c); if (m.config.methods.some(x => x.gateway === "cyrafa")) { const st = cyrafa.status(); m.config.card = { currency: st.currency, rate: st.rate }; } return m; },
