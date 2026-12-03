@@ -290,6 +290,15 @@ The CRM has **two workspaces**, so each team sees only the tools it uses.
 
 ---
 
+## Uploading leads and moving leads between agents
+
+- **Uploading a list that's already in the CRM doesn't create duplicates.** On Import leads, choose "If a lead already exists": *update it and assign it* (default), *skip it*, or *create a repeat lead*. The preview shows what will happen before you confirm: new leads, existing leads, which will be assigned, and which stay with the agent working them.
+- **Only untouched leads ever move between agents**: never called, no follow-up booked, no agent notes or messages, not registered, no deposit. Others stay with their agent; the preview and the Move dialog show how many and why.
+- **Upload names**: every upload has a name (filter the Leads list by it). "Before assigning, take this agent's untouched leads back to the pool" swaps an agent's old uncalled leads for the new list in one step.
+- **Move leads…** (Leads list, managers): acts on *all* leads matching the filters, not just one page. Take back to the pool, give to one agent, or share evenly between agents (leads already with one of them stay, up to an equal share). "Move…" in the selection bar acts on ticked leads. **Find from a list…**: paste phones, emails or references to pick exact leads.
+- **Merge all duplicates** (Lead hygiene → Duplicates): merges every group in one go into the lead with a client-area account, else the furthest stage, else the oldest; history is kept. Groups with two client-area accounts are left for a manual check.
+- Agents get one summary notification per move ("12 leads assigned to you"), not one per lead.
+
 ## Bulk imports and email limits
 
 - **Imported leads never get the automatic welcome email or WhatsApp intro** (agents' automatic tasks are still created). Contact imported lists with a broadcast, which is sent gradually and needs approval.

@@ -198,7 +198,7 @@
       const [data, st] = await Promise.all([tab === "dups" ? API.call("duplicateGroups") : tab === "recycle" ? API.call("listRecycle") : null, API.call("getSettings")]); if (!alive()) return;
       let html = tabs("hygiene", tab, [["dups", "Duplicates"], ["recycle", "Recycle lost leads"], ["sla", "Speed rules"]]);
       if (tab === "dups") {
-        html += `<p class="muted" style="max-width:820px">Leads with the same phone or email. Merging keeps one record: calls, notes, messages, follow-ups and deposits move onto it, empty fields are filled from the others, and the furthest stage wins. The others are deleted.</p>` +
+        html += `<div class="c-row" style="align-items:flex-start;gap:16px"><p class="muted" style="max-width:820px">Leads with the same phone or email. Merging keeps one record: calls, notes, messages, follow-ups and deposits move onto it, empty fields are filled from the others, and the furthest stage wins. The others are deleted.</p><span class="sp"></span>${data.length ? '<button class="c-btn pri" id="mergeAll">Merge all duplicates…</button>' : ""}</div>` +
           (data.length ? data.map((g, gi) => `<div class="c-card" data-g="${gi}"><table class="c-table"><thead><tr><th>Keep</th><th>Lead</th><th>Received</th><th>Stage</th><th>Owner</th><th>Source</th><th class="r">Calls</th></tr></thead><tbody>${g.map((x, i) => `<tr><td><input type="radio" name="keep${gi}" value="${esc(x.id)}" ${i === 0 ? "checked" : ""} aria-label="Keep ${esc(x.name)}"></td><td><a href="${C.href("lead/" + x.id)}"><b>${esc(x.name)}</b></a><small class="mono">${esc(x.reference)} · ${esc(x.dial_code)} ${esc(x.phone)} · ${esc(x.email || "")}</small></td><td>${fDT(x.created_at)}</td><td>${stagePill(x.stage)}</td><td>${esc(x.owner_name)}</td><td>${esc(x.source)}</td><td class="num">${x.attempts}</td></tr>`).join("")}</tbody></table><div class="c-row" style="margin-top:8px"><span class="sp"></span><button class="c-btn pri sm" data-merge="${gi}">Merge ${g.length} into the selected one</button></div></div>`).join("") : '<div class="c-card c-empty"><b>No duplicates</b>Repeat enquiries are flagged as they arrive.</div>');
       } else if (tab === "recycle") {
         const rc = data.settings;
@@ -210,6 +210,15 @@
           <div class="c-card" style="display:grid;gap:10px;max-width:820px"><h3>Stuck in stage</h3><p>A pipeline lead counts as stuck after <b>${st.stuck_days.qualified} days</b> qualified, <b>${st.stuck_days.registered}</b> registered or <b>${st.stuck_days.kyc}</b> KYC-verified without a deposit. Automations “Registered 2 days, no KYC” and “KYC approved 2 days, no deposit” chase these by WhatsApp and book a call.</p></div>`;
       }
       page.innerHTML = html;
+      const ma = $("#mergeAll"); if (ma) ma.addEventListener("click", async () => {
+        try {
+          const plan = await API.call("mergeAllDuplicates", { dry_run: true });
+          const msg = `Merge ${plan.merged_groups} group${plan.merged_groups === 1 ? "" : "s"} in one go? ${plan.leads_removed} duplicate record${plan.leads_removed === 1 ? "" : "s"} will be merged into the lead shown first in each group (the one with a client-area account, else the furthest stage, else the oldest). History is kept.${plan.manual ? ` ${plan.manual} group${plan.manual === 1 ? "" : "s"} with more than one client-area account will be left for you to check.` : ""} This can't be undone.`;
+          if (!plan.merged_groups) return toast("Nothing to merge automatically: check these groups one by one.");
+          if (!(await confirmBox("Merge all duplicates", msg, "Merge all", false))) return;
+          const r2 = await API.call("mergeAllDuplicates", {}); toast(`${r2.merged_groups} groups merged`); C.render();
+        } catch (e) { toast(e.message); }
+      });
       $$("[data-merge]").forEach(b => b.addEventListener("click", async () => {
         const gi = Number(b.dataset.merge), g = data[gi], keep = $(`input[name="keep${gi}"]:checked`).value;
         if (!(await confirmBox("Merge leads", `Keep ${g.find(x => x.id === keep).reference} and merge ${g.length - 1} other record(s) into it? This can't be undone.`, "Merge", false))) return;
