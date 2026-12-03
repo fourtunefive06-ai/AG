@@ -55,9 +55,12 @@ const welcome = w => w.store.all("messages").filter(m => m.template_id === "tpl_
   // duplicates inside one import, and against existing leads, are still detected (same as before)
   const w4 = world(); const a = row(); w4.crm.createLead(w4.crm.SYSTEM, a, { source: "web" });
   const b = row(), dupEmail = Object.assign(row(), { email: a.email }), dupPhone = Object.assign(row(), { phone: b.phone });
-  w4.crm.importLeads(w4.admin, [b, dupEmail, dupPhone]);
+  w4.crm.importLeads(w4.admin, [b, dupEmail, dupPhone], { existing: "repeat" });
   const by = e => w4.store.all("leads").find(x => x.email === e);
-  ok(by(dupEmail.email.toLowerCase()) && w4.store.all("leads").filter(x => x.duplicate_of).length === 2, "duplicates by email and by phone still flagged during import");
+  ok(by(dupEmail.email.toLowerCase()) && w4.store.all("leads").filter(x => x.duplicate_of).length === 2, "repeat mode: duplicates by email and by phone still flagged during import");
+  const w5 = world(); const c5 = row(); w5.crm.createLead(w5.crm.SYSTEM, c5, { source: "web" });
+  const r5 = w5.crm.importLeads(w5.admin, [Object.assign(row(), { email: c5.email })]);
+  ok(r5.created === 0 && r5.existing === 1 && w5.store.all("leads").length === 1, "default: an existing lead is updated, not duplicated");
   ok(new Set(w4.store.all("leads").map(x => x.reference)).size === w4.store.all("leads").length, "references stay unique");
 }
 

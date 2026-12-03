@@ -253,11 +253,57 @@
 
   /* ============================================================= LEADS */
   const LEAD_COLS = [["created", "Received"], ["name", "Lead"], [null, "Phone"], [null, "Location"], [null, "Interest"], ["stage", "Stage"], ["score", "Temp."], [null, "Owner"], [null, "Source"], ["followup", "Next follow-up"], ["activity", "Last activity"]];
+  /* Move leads between agents: only untouched leads move (the server decides); a preview shows what moves and what stays */
+  C.moveLeads = ({ ids, filter, total, what }) => {
+    const agents = salesUsers();
+    const body = `<p class="muted">${esc(what)}. Only <b>untouched</b> leads move (never called, no follow-up, no agent notes or messages, not registered, no deposit). The others stay with the agent working them.</p>
+      <div style="display:grid;gap:8px;margin:10px 0">
+        <label class="c-chip"><input type="radio" name="action" value="pool" checked>Take back to the unassigned pool</label>
+        <label class="c-chip"><input type="radio" name="action" value="agent">Give to one agent</label>
+        <div data-for="agent" hidden>${sel("to", [["", "Choose agent…"]].concat(agents.map(u => [u.id, u.name])), "")}</div>
+        <label class="c-chip"><input type="radio" name="action" value="split">Share evenly between agents</label>
+        <div data-for="split" hidden>${chips("agents", agents.map(u => [u.id, u.name]), [])}</div>
+      </div><div id="mvPlan" class="c-banner">Checking…</div>`;
+    let ready = false;
+    modal({ title: "Move leads", body, submit: "Move leads",
+      onOpen: form => {
+        const val = () => { const v = {}; v.action = (form.querySelector('input[name="action"]:checked') || {}).value; v.to = form.querySelector('select[name="to"]').value; v.agents = [...form.querySelectorAll('input[name="agents"]:checked')].map(c => c.value); return v; };
+        const plan = C.debounce(async () => {
+          const v = val(); form.querySelectorAll("[data-for]").forEach(d => { d.hidden = d.dataset.for !== v.action; });
+          ready = false; const box = form.querySelector("#mvPlan");
+          if (v.action === "agent" && !v.to) { box.textContent = "Choose the agent."; return; }
+          if (v.action === "split" && !v.agents.length) { box.textContent = "Tick the agents to share the leads between."; return; }
+          box.textContent = "Checking…";
+          try {
+            const r = await API.call("bulkReassign", { ids, filter, action: v.action, to: v.to, agents: v.agents, dry_run: true });
+            const prot = Object.entries(r.protected);
+            box.innerHTML = `<b>${num(r.moved)} of ${num(r.matched)} lead${r.matched === 1 ? "" : "s"} will move.</b>${Object.keys(r.by_agent).length ? `<br>${Object.entries(r.by_agent).map(([k, n]) => `${esc(k)}: ${num(n)}`).join(" · ")}` : ""}${prot.length ? `<br><span class="muted">Stay with their agent: ${prot.map(([k, n]) => `${esc(k)} ${num(n)}`).join(" · ")}</span>` : ""}${r.movable > r.moved ? `<br><span class="muted">${num(r.movable - r.moved)} already with that agent</span>` : ""}`;
+            ready = r.moved > 0;
+          } catch (e) { box.textContent = e.message; }
+        }, 250);
+        form.addEventListener("change", plan); plan();
+      },
+      onSubmit: async (v, form) => {
+        const action = (form.querySelector('input[name="action"]:checked') || {}).value, to = form.querySelector('select[name="to"]').value, agents = [...form.querySelectorAll('input[name="agents"]:checked')].map(c => c.value);
+        if (!ready) throw new Error("Nothing to move with these choices.");
+        const r = await API.call("bulkReassign", { ids, filter, action, to, agents });
+        toast(`${num(r.moved)} lead${r.moved === 1 ? "" : "s"} moved`); C.render();
+      } });
+  };
+  // Paste phone numbers, emails or references → the matching leads → Move
+  C.findLeads = () => modal({ title: "Find leads from a list", submit: "Find",
+    body: `<p class="muted">Paste phone numbers, emails or lead references (AG-…), one per line or separated by commas. Then choose what to do with the leads found.</p><textarea class="c-ta" name="list" rows="10" placeholder="+971 50 123 4567\nname@example.com\nAG-7KQ2XM"></textarea>`,
+    onSubmit: async v => {
+      const r = await API.call("findLeadsByList", v.list);
+      if (!r.found) throw new Error(`None of the ${r.searched} entries matched a lead.`);
+      setTimeout(() => C.moveLeads({ ids: r.ids, total: r.found, what: `${num(r.found)} lead${r.found === 1 ? "" : "s"} found from your list${r.not_found_count ? ` (${num(r.not_found_count)} not found: ${r.not_found.slice(0, 5).map(esc).join(", ")}${r.not_found_count > 5 ? "…" : ""})` : ""}` }), 0);
+    } });
+
   C.views.leads = {
     title: "Leads",
     async render(page, r, alive) {
       const p = Object.assign({ page: 1, sort: "created", dir: "desc", stage: "open" }, r.params), m = meta();
-      const res = await API.call("listLeads", p); if (!alive()) return;
+      const [res, batches] = await Promise.all([API.call("listLeads", p), isMgr() || C.isMktMgr() ? API.call("listBatches").catch(() => []) : []]); if (!alive()) return;
       const selected = new Set();
       const owners = [["", "All owners"]].concat(isSales() ? [["me", "Mine"]] : []).concat([["none", "Unassigned"]]).concat(salesUsers().map(u => [u.id, u.name]));
       page.innerHTML = `
@@ -270,13 +316,16 @@
           ${sel("source", [["", "All sources"]].concat(m.sources), p.source || "", 'id="fSource" aria-label="Source"')}
           <input class="c-in" type="date" id="fFrom" value="${esc(p.from || "")}" aria-label="Received from">
           <input class="c-in" type="date" id="fTo" value="${esc(p.to || "")}" aria-label="Received to">
+          ${batches.length || p.batch ? sel("batch", [["", "All uploads"]].concat(batches.map(b => [b.name, `${b.name} (${b.leads})`])).concat(p.batch && !batches.some(b => b.name === p.batch) ? [[p.batch, p.batch]] : []), p.batch || "", 'id="fBatch" aria-label="Upload"') : ""}
           <label class="c-chip"><input type="checkbox" id="fUntouched" ${p.untouched ? "checked" : ""}>Never called</label>
+          ${isMgr() ? `<label class="c-chip" title="Never called, no follow-up, no agent notes or messages, not registered, no deposit"><input type="checkbox" id="fMovable" ${p.movable ? "checked" : ""}>Untouched (can move)</label>` : ""}
           <label class="c-chip"><input type="checkbox" id="fOverdue" ${p.overdue ? "checked" : ""}>Overdue follow-up</label>
           <span style="flex:1"></span>
           <button class="c-btn" id="bAdd">Add lead</button>
+          ${isMgr() ? `<button class="c-btn" id="bMoveAll" title="Move the untouched leads among all ${num(res.total)} matching leads">Move leads…</button><button class="c-btn" id="bFind">Find from a list…</button>` : ""}
           ${isMgr() || C.isMktMgr() ? `<button class="c-btn" id="bExport">Export CSV</button>` : ""}
         </div>
-        ${isMgr() ? `<div class="c-row" id="bulk" hidden style="background:var(--cta-soft);border-radius:10px;padding:8px 12px"><b id="bulkN"></b><span class="sp"></span>${sel("bulk_owner", [["", "Assign to…"], ["__none", "Unassigned"]].concat(salesUsers().map(u => [u.id, u.name])), "", 'id="bOwner" style="width:auto"')}${sel("bulk_stage", [["", "Move to stage…"]].concat(m.stages.filter(s2 => s2.id !== "funded").map(s2 => [s2.id, s2.label])), "", 'id="bStage" style="width:auto"')}<button class="c-btn sm" id="bRecycle" title="Reopen lost leads and give them to another agent">Recycle</button>${isAdmin() ? '<button class="c-btn danger sm" id="bDel">Delete</button>' : ""}</div>` : ""}
+        ${isMgr() ? `<div class="c-row" id="bulk" hidden style="background:var(--cta-soft);border-radius:10px;padding:8px 12px"><b id="bulkN"></b><span class="sp"></span><button type="button" class="c-btn sm" id="bMoveSel">Move…</button>${sel("bulk_owner", [["", "Assign to…"], ["__none", "Unassigned"]].concat(salesUsers().map(u => [u.id, u.name])), "", 'id="bOwner" style="width:auto"')}${sel("bulk_stage", [["", "Move to stage…"]].concat(m.stages.filter(s2 => s2.id !== "funded").map(s2 => [s2.id, s2.label])), "", 'id="bStage" style="width:auto"')}<button class="c-btn sm" id="bRecycle" title="Reopen lost leads and give them to another agent">Recycle</button>${isAdmin() ? '<button class="c-btn danger sm" id="bDel">Delete</button>' : ""}</div>` : ""}
         <div class="c-tbox"><div class="c-scroll"><table class="c-table" style="min-width:1150px"><thead><tr>${isMgr() ? '<th><input type="checkbox" id="selAll" aria-label="Select all"></th>' : ""}${LEAD_COLS.map(([k, l]) => `<th>${k ? `<button data-sort="${k}">${l}${p.sort === k ? (p.dir === "asc" ? " ↑" : " ↓") : ""}</button>` : l}</th>`).join("")}</tr></thead>
         <tbody>${res.rows.map(x => `<tr class="click" data-id="${esc(x.id)}">${isMgr() ? `<td><input type="checkbox" class="rowSel" value="${esc(x.id)}" aria-label="Select ${esc(x.first_name)}"></td>` : ""}
           <td><span class="mono">${fDate(x.created_at)}</span><small>${fTime(x.created_at)}</small></td>
@@ -292,6 +341,8 @@
       [["fStage", "stage"], ["fOwner", "owner"], ["fTemp", "temperature"], ["fCountry", "country"], ["fSource", "source"], ["fFrom", "from"], ["fTo", "to"]].forEach(([id, k]) => { const el = $("#" + id); if (el) el.addEventListener("change", () => go({ [k]: el.value })); });
       $("#fUntouched").addEventListener("change", e => go({ untouched: e.target.checked ? "1" : "" }));
       $("#fOverdue").addEventListener("change", e => go({ overdue: e.target.checked ? "1" : "" }));
+      if ($("#fBatch")) $("#fBatch").addEventListener("change", e => go({ batch: e.target.value }));
+      if ($("#fMovable")) $("#fMovable").addEventListener("change", e => go({ movable: e.target.checked ? "1" : "" }));
       $$("[data-sort]").forEach(b => b.addEventListener("click", () => go({ sort: b.dataset.sort, dir: p.sort === b.dataset.sort && p.dir === "desc" ? "asc" : "desc", page: p.page })));
       $("#pPrev").addEventListener("click", () => C.go("leads", Object.assign({}, p, { page: Number(p.page) - 1 })));
       $("#pNext").addEventListener("click", () => C.go("leads", Object.assign({}, p, { page: Number(p.page) + 1 })));
@@ -301,6 +352,10 @@
         const upd = () => { $("#bulk").hidden = !selected.size; $("#bulkN").textContent = selected.size + " selected"; };
         $$(".rowSel").forEach(c => c.addEventListener("change", () => { c.checked ? selected.add(c.value) : selected.delete(c.value); upd(); }));
         $("#selAll").addEventListener("change", e => { $$(".rowSel").forEach(c => { c.checked = e.target.checked; c.checked ? selected.add(c.value) : selected.delete(c.value); }); upd(); });
+        const filt = Object.fromEntries(Object.entries(p).filter(([k]) => !["page", "sort", "dir", "pageSize"].includes(k)));
+        $("#bMoveAll").addEventListener("click", () => C.moveLeads({ filter: filt, total: res.total, what: `${num(res.total)} lead${res.total === 1 ? "" : "s"} matching these filters` }));
+        $("#bMoveSel").addEventListener("click", () => C.moveLeads({ ids: [...selected], total: selected.size, what: `${selected.size} selected lead${selected.size === 1 ? "" : "s"}` }));
+        $("#bFind").addEventListener("click", () => C.findLeads());
         $("#bOwner").addEventListener("change", async e => { if (!e.target.value) return; try { const r2 = await API.call("assignLeads", [...selected], e.target.value === "__none" ? null : e.target.value); toast(r2.updated + " leads reassigned"); C.render(); } catch (err) { toast(err.message); } });
         $("#bStage").addEventListener("change", async e => { const st = e.target.value; if (!st) return; let o = {}; if (st === "lost") { const reason = await askReason(); if (!reason) { e.target.value = ""; return; } o.lost_reason = reason; } try { const r2 = await API.call("bulkStage", [...selected], st, o); toast(r2.updated + " leads moved"); C.render(); } catch (err) { toast(err.message); } });
         const del = $("#bDel"); if (del) del.addEventListener("click", async () => { if (!(await confirmBox("Delete leads", `Delete ${selected.size} leads and all their calls, notes and messages? This can't be undone.`, "Delete"))) return; try { await API.call("deleteLeads", [...selected]); toast("Deleted"); C.render(); } catch (err) { toast(err.message); } });

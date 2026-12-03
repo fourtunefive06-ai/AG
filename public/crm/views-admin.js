@@ -280,21 +280,46 @@
   C.views.import = {
     title: "Import leads", mgr: true,
     async render(page) {
-      page.innerHTML = `<div class="c-card" style="display:grid;gap:12px;max-width:900px"><h3>Import from a spreadsheet</h3><p class="muted">Upload a CSV (save your Excel or Google Sheet as CSV). Columns are matched by header: first name, last name, email, dial code, phone, country, city, area, interest, source, campaign. Each lead is routed by territory unless you choose an owner. Repeat emails or phones are flagged.</p>
+      page.innerHTML = `<div class="c-card" style="display:grid;gap:12px;max-width:900px"><h3>Import from a spreadsheet</h3><p class="muted">Upload a CSV (save your Excel or Google Sheet as CSV). Columns are matched by header: first name, last name, email, dial code, phone, country, city, area, interest, source, campaign.</p>
         <input type="file" accept=".csv,text/csv" id="iFile" class="c-in"><textarea class="c-ta" id="iText" rows="6" placeholder="…or paste CSV here, header row first"></textarea>
-        <div class="c-row">${sel("owner", [["", "Route by territory"]].concat(salesUsers().map(u => [u.id, "Assign all to " + u.name])), "", 'id="iOwner" style="width:auto"')}<span class="sp"></span><button class="c-btn" id="iPrev">Preview</button></div>
-        <p class="muted" style="font-size:12.5px">Imported leads get <b>no automatic welcome email or WhatsApp</b>: imported lists are often old, and thousands of messages at once can hit your email provider's daily limit or get the account blocked. Agents' automatic tasks are still created. To contact imported leads, use a broadcast (sent gradually, with approval).</p>
+        <div class="c-grid g3">
+          ${field("Give the leads to", sel("owner", [["", "Route by territory"]].concat(salesUsers().map(u => [u.id, u.name])), "", 'id="iOwner"'))}
+          ${field("If a lead already exists (same phone or email)", sel("existing", [["update", "Update it and assign it (no duplicate)"], ["skip", "Skip it"], ["repeat", "Create a repeat lead (old behaviour)"]], "update", 'id="iExisting"'))}
+          ${field("Upload name (to find this batch later)", inp("batch", "", 'id="iBatch" placeholder="e.g. Dubai list – 3 Dec" maxlength="80"'))}
+        </div>
+        <label class="c-switch"><input type="checkbox" id="iTakeBack"><span>Before assigning, take this agent's untouched leads back to the unassigned pool</span></label>
+        <p class="muted" style="font-size:12.5px;margin-top:-4px">Only <b>untouched</b> leads ever move between agents: never called, no follow-up booked, no agent notes or messages, not registered, no deposit. A lead someone is working stays with them and is listed in the preview. Imported leads get <b>no automatic welcome email or WhatsApp</b>.</p>
+        <div class="c-row"><span class="sp"></span><button class="c-btn" id="iPrev">Preview</button></div>
         <div id="iOut"></div></div>`;
       let parsed = [];
-      $("#iFile").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { $("#iText").value = String(rd.result); preview(); }; rd.readAsText(f); });
-      const preview = () => {
+      const owner = () => $("#iOwner").value || undefined;
+      const syncTake = () => { $("#iTakeBack").disabled = !owner(); if (!owner()) $("#iTakeBack").checked = false; };
+      $("#iOwner").addEventListener("change", () => { syncTake(); if (parsed.length) preview(); }); syncTake();
+      ["iExisting", "iTakeBack"].forEach(id => $("#" + id).addEventListener("change", () => { if (parsed.length) preview(); }));
+      const opts = dry => ({ owner_id: owner(), existing: $("#iExisting").value, batch: $("#iBatch").value.trim() || undefined, take_back: $("#iTakeBack").checked, dry_run: dry });
+      const keptTable = res => res.kept.length ? `<details style="margin-top:8px"><summary>${plural(res.kept.length, "lead")} stay with the agent working them</summary><div class="c-scroll"><table class="c-table" style="margin-top:6px"><thead><tr><th>Lead</th><th>Agent</th><th>Why it stays</th></tr></thead><tbody>${res.kept.slice(0, 200).map(k => `<tr><td>${esc(k.name)}<small class="mono">${esc(k.reference)}</small></td><td>${esc(k.owner)}</td><td>${esc(k.reason)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
+      const summary = (res, done) => `<ul style="margin:6px 0 0 18px;line-height:1.7">
+          <li><b>${num(res.created)}</b> new lead${res.created === 1 ? "" : "s"} ${done ? "created" : "will be created"}</li>
+          ${res.existing ? `<li><b>${num(res.existing)}</b> already in the CRM${res.skipped ? ` · ${num(res.skipped)} skipped` : ` · ${done ? "updated" : "will be updated"}, no duplicates`}</li>` : ""}
+          ${res.assigned ? `<li><b>${num(res.assigned)}</b> existing lead${res.assigned === 1 ? "" : "s"} ${done ? "assigned" : "will be assigned"}${res.moved_from_others ? ` (${num(res.moved_from_others)} untouched from other agents)` : ""}</li>` : ""}
+          ${res.same_owner ? `<li>${num(res.same_owner)} already with this agent</li>` : ""}
+          ${res.kept.length ? `<li><b>${num(res.kept.length)}</b> stay with the agent working them</li>` : ""}
+          ${res.took_back ? `<li><b>${num(res.took_back)}</b> untouched lead${res.took_back === 1 ? "" : "s"} ${done ? "taken back" : "will be taken back"} from this agent first</li>` : ""}
+          ${res.in_file_repeats ? `<li>${num(res.in_file_repeats)} repeated row${res.in_file_repeats === 1 ? "" : "s"} in the file ignored</li>` : ""}
+          ${res.failed.length ? `<li style="color:var(--warn)">${num(res.failed.length)} row${res.failed.length === 1 ? "" : "s"} with problems</li>` : ""}</ul>
+        ${keptTable(res)}${res.failed.length ? `<details style="margin-top:8px"><summary>Rows with problems</summary><table class="c-table" style="margin-top:6px"><thead><tr><th>Row</th><th>Problem</th></tr></thead><tbody>${res.failed.slice(0, 100).map(f => `<tr><td class="mono">${f.row}</td><td>${esc(f.error)}</td></tr>`).join("")}</tbody></table></details>` : ""}`;
+      $("#iFile").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; if (!$("#iBatch").value) $("#iBatch").value = f.name.replace(/\.csv$/i, "").slice(0, 80); const rd = new FileReader(); rd.onload = () => { $("#iText").value = String(rd.result); preview(); }; rd.readAsText(f); });
+      const preview = async () => {
         const rows = parseCsv($("#iText").value.trim()); if (rows.length < 2) { $("#iOut").innerHTML = '<p class="muted">Add a header row and at least one lead.</p>'; return; }
         const head = rows[0].map(h => h.trim().toLowerCase()), idx = {};
         Object.entries(MAP).forEach(([k, names]) => { const i = head.findIndex(h => names.includes(h)); if (i >= 0) idx[k] = i; });
         parsed = rows.slice(1).map(r => { const o = {}; Object.entries(idx).forEach(([k, i]) => (o[k] = (r[i] || "").trim())); if (o.first_name && !o.last_name && o.first_name.includes(" ")) { const p = o.first_name.split(" "); o.first_name = p.shift(); o.last_name = p.join(" "); } if (o.phone && !o.dial_code && o.phone.startsWith("+")) { o.dial_code = "+"; } return o; });
         const cols = Object.keys(idx);
-        $("#iOut").innerHTML = `<p><b>${parsed.length} rows</b> · matched columns: ${cols.map(esc).join(", ") || "none"}${!idx.phone || !idx.country ? ' <span style="color:var(--warn)">Phone and country are required.</span>' : ""}</p><div class="c-scroll"><table class="c-table"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${parsed.slice(0, 5).map(r => `<tr>${cols.map(c => `<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p style="margin-top:10px"><button class="c-btn pri" id="iGo">Import ${parsed.length} leads</button></p>`;
-        $("#iGo").addEventListener("click", async () => { $("#iGo").disabled = true; try { const res = await API.call("importLeads", parsed, { owner_id: $("#iOwner").value || undefined }); $("#iOut").innerHTML = `<div class="c-banner"><b>${plural(res.created, "lead")} imported.</b>${res.failed.length ? ` ${plural(res.failed.length, "row")} skipped.` : ""}</div>${res.failed.length ? `<table class="c-table" style="margin-top:8px"><thead><tr><th>Row</th><th>Problem</th></tr></thead><tbody>${res.failed.slice(0, 50).map(f => `<tr><td class="mono">${f.row}</td><td>${esc(f.error)}</td></tr>`).join("")}</tbody></table>` : ""}<p style="margin-top:10px"><a class="c-btn" href="${C.href("leads")}">View leads</a></p>`; C.updateBadges(); } catch (e) { toast(e.message); $("#iGo").disabled = false; } });
+        $("#iOut").innerHTML = `<p><b>${parsed.length} rows</b> · matched columns: ${cols.map(esc).join(", ") || "none"}${!idx.phone || !idx.country ? ' <span style="color:var(--warn)">Phone and country are required.</span>' : ""}</p><div class="c-scroll"><table class="c-table"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${parsed.slice(0, 5).map(r => `<tr>${cols.map(c => `<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</tbody></table></div><div id="iPlan" class="c-banner" style="margin-top:10px">Checking against the CRM…</div>`;
+        let plan;
+        try { plan = await API.call("importLeads", parsed, opts(true)); } catch (e) { $("#iPlan").textContent = e.message; return; }
+        $("#iPlan").innerHTML = `<b>What will happen</b> (upload “${esc(plan.batch)}”)${summary(plan, false)}<p style="margin-top:10px"><button class="c-btn pri" id="iGo">Import now</button></p>`;
+        $("#iGo").addEventListener("click", async () => { $("#iGo").disabled = true; try { const res = await API.call("importLeads", parsed, opts(false)); $("#iOut").innerHTML = `<div class="c-banner"><b>Upload “${esc(res.batch)}” done.</b>${summary(res, true)}</div><p style="margin-top:10px"><a class="c-btn" href="${C.href("leads?" + new URLSearchParams({ batch: res.batch }))}">View this upload's leads</a></p>`; C.updateBadges(); } catch (e) { toast(e.message); $("#iGo").disabled = false; } });
       };
       $("#iPrev").addEventListener("click", preview);
     },

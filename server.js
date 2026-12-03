@@ -258,7 +258,7 @@ const RPC = {
   listAutomations: u => crm.listAutomations(u), saveAutomation: (u, a) => crm.saveAutomation(u, a), deleteAutomation: (u, id) => crm.deleteAutomation(u, id),
   listNotifications: u => crm.listNotifications(u), markRead: (u, ids) => crm.markRead(u, ids),
   getSettings: u => Object.assign(crm.getSettings(), { channels: channels.status(), integrations: integrations() }), saveSettings: (u, p) => crm.saveSettings(u, p),
-  importLeads: (u, rows, o) => crm.importLeads(u, rows, o), exportLeads: (u, f) => crm.exportLeads(u, f),
+  importLeads: (u, rows, o) => crm.importLeads(u, rows, o), listBatches: u => crm.listBatches(u), bulkReassign: (u, p) => crm.bulkReassign(u, p), findLeadsByList: (u, t) => crm.findLeadsByList(u, t), mergeAllDuplicates: (u, o) => crm.mergeAllDuplicates(u, o), exportLeads: (u, f) => crm.exportLeads(u, f),
   adminUserAction: (u, id, action) => crm.adminUserAction(u, id, action), listLogins: (u, f) => crm.listLogins(u, f),
   totpBegin: u => crm.totpBegin(u), totpEnable: (u, code) => crm.totpEnable(u, code), totpDisable: (u, code) => crm.totpDisable(u, code),
   exportAll: u => crm.exportAll(u),
