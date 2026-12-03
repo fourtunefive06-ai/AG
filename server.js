@@ -20,6 +20,7 @@ const { openStorePg } = require("./lib/store-pg.js");
 const channels = require("./lib/channels.js");
 const b2b = require("./lib/b2binpay.js");
 const cyrafa = require("./lib/cyrafa.js");
+const uat = require("./lib/uat.js");
 const mt5 = require("./lib/mt5.js");
 const { runSync: mt5RunSync } = require("./lib/mt5-sync.js");
 const { renderEmail, configOf } = require("./lib/email-layout.js");
@@ -31,6 +32,7 @@ const DB_FILE = path.resolve(ROOT, process.env.DB_FILE || "db/crm.db");
 const SESSION_SECRET = process.env.SESSION_SECRET || "";
 const SESSION_HOURS = Number(process.env.SESSION_HOURS || 12);
 const IS_PROD = process.env.NODE_ENV === "production";
+const UAT = uat.isUat(); // APP_ENV=uat: test system (banner, noindex, live systems refused at start)
 const TRUST_PROXY = Number(process.env.TRUST_PROXY || 0) > 0;
 const CRM_PATH = "/" + (process.env.CRM_PATH || "crm").replace(/^\/+|\/+$/g, "");
 const RESTRICTED = new Set(["United Arab Emirates", "United States", "Canada", "Singapore", "Cuba", "Eritrea", "Myanmar", "Iran", "North Korea", "Kyrgyzstan", "Syria", "Liberia", "Yemen", "Somalia", "Jamaica", "Albania", "Barbados", "Cambodia", "Panama"]);
@@ -76,6 +78,11 @@ async function openDatabaseRetry() {
   }
 }
 async function boot() {
+  if (UAT) { // refuse to start a test system wired to anything live
+    const bad = uat.uatProblems(process.env, { cyrafaTest: cyrafa.status().test, b2bSandbox: b2b.status().sandbox });
+    if (bad.length) { console.error("✖ UAT safety check failed:\n  - " + bad.join("\n  - ")); process.exit(1); }
+    console.log("✔ UAT mode: live database, live payment URLs and live MT5 are blocked");
+  }
   try { store = await openDatabaseRetry(); }
   catch (e) { console.error("✖ Couldn't open the database: " + e.message + (env("DATABASE_URL") ? "\n  Check DATABASE_URL in .env (run: node tools/pg-check.js)." : "")); process.exit(1); }
   crm = createCRM({ store, hashPassword, verifyPassword, random: n => new Uint8Array(crypto.randomBytes(n)), onQueue: m => sendQueue.push(m.id), mt5Mode: () => mt5.cfg().mode,
@@ -173,7 +180,7 @@ function sessionUser(req) {
 }
 const cookie = (v, age) => `ag_crm=${encodeURIComponent(v)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${IS_PROD ? "; Secure" : ""}`;
 
-const SEC = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN", ...(IS_PROD ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" } : {}) };
+const SEC = { ...(UAT ? { "X-Robots-Tag": "noindex, nofollow" } : {}), "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN", ...(IS_PROD ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" } : {}) };
 function send(res, status, body, headers = {}) {
   if (res.sending) return; res.sending = true;
   const str = typeof body === "string";
@@ -199,12 +206,21 @@ const PUBLIC = path.join(ROOT, "public");
 function serveFile(req, res, file, extra = {}) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, "Not found");
-    res.writeHead(200, { ...SEC, "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "Content-Length": st.size, "Cache-Control": file.endsWith(".html") ? "no-cache" : "public, max-age=3600", ...extra });
+    const headers = { ...SEC, "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "Content-Length": st.size, "Cache-Control": file.endsWith(".html") ? "no-cache" : "public, max-age=3600", ...extra };
+    if (UAT && file.endsWith(".html")) { // UAT: orange "test system" bar on every page
+      return fs.readFile(file, "utf8", (e2, html) => {
+        if (e2) return send(res, 404, "Not found");
+        const body = Buffer.from(uat.injectBanner(html)); res.writeHead(200, { ...headers, "Content-Length": body.length, "X-Robots-Tag": "noindex, nofollow" });
+        res.end(req.method === "HEAD" ? undefined : body);
+      });
+    }
+    res.writeHead(200, headers);
     if (req.method === "HEAD") return res.end(); fs.createReadStream(file).pipe(res);
   });
 }
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
+  if (UAT && rel === "/robots.txt") return send(res, 200, uat.ROBOTS, { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex, nofollow" });
   if (rel === CRM_PATH) return send(res, 301, "", { Location: CRM_PATH + "/" });
   if (rel.startsWith(CRM_PATH + "/")) {
     const sub = rel.slice(CRM_PATH.length + 1) || "index.html";
@@ -778,7 +794,7 @@ const server = http.createServer(async (req, res) => {
 function listen() {
   server.listen(PORT, () => {
     const c = channels.status(), db = store.status ? store.status() : null;
-    console.log(`✔ Absel Global running on http://localhost:${PORT}`);
+    console.log(`✔ Absel Global running on http://localhost:${PORT}${UAT ? "  [UAT · test system]" : ""}`);
     console.log(`  CRM:        http://localhost:${PORT}${CRM_PATH}/`);
     console.log(`  Client area: http://localhost:${PORT}/portal/`);
     console.log(`  Database:   ${db ? `Postgres ${db.host} (schema ${db.schema})` : DB_FILE}`);

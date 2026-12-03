@@ -326,6 +326,10 @@ Open `http://localhost:3000/team-desk/`.
 * **Client area:** `http://localhost:3000/portal/`. Register a test client; without email configured, the verification and reset links are printed in the server console (development only). Demo clients use the password `Client-pass-2026`.
 * **Demo password:** `demo-pass-123` for every account. Demo only, never use it on a live server.
 
+## UAT (test system)
+
+Changes are tested on a separate UAT copy before they go live: branch `uat` → Render service `absel-uat` → `uat.abselglobal.com`, with its own database, sandbox payments and no client messages. `APP_ENV=uat` adds an orange "test system" bar, hides the site from search engines and **refuses to start** if it is pointed at the live database (`BLOCKED_DB_HOSTS`), live Cyrafa or B2BINPAY, or a live MT5 server. Set-up and the release flow (feature → `uat` → your approval → `main`) are in [docs/UAT.md](docs/UAT.md). Leave `APP_ENV` empty on the live server.
+
 ## 2. Go live
 
 1. **Server.** Use any Linux VPS with 1–2 GB RAM. Install Node.js 22 LTS (`nvm install 22`).
