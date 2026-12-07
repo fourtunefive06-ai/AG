@@ -267,10 +267,25 @@
   function accCard(a) {
     return `<div class="acc"><div class="hd"><b>${esc(a.type_name)}</b><span class="pill" style="--c:${a.kind === "live" ? "var(--cta)" : "var(--muted)"}">${a.kind === "live" ? "LIVE" : "DEMO"}</span>${accPill(a.status)}<span class="sp"></span>${a.status === "open" && a.kind === "live" ? `<a class="btn sm" href="#deposit?a=${esc(a.id)}">Deposit</a><a class="btn sm" href="#withdraw?a=${esc(a.id)}">Withdraw</a>` : ""}</div>
       ${a.status === "open" ? `<dl><div><dt>MT5 login</dt><dd>${esc(a.login)}</dd></div><div><dt>Server</dt><dd>${esc(a.server || "—")}</dd></div><div><dt>Leverage</dt><dd>1:${esc(a.leverage)}</dd></div><div><dt>Balance</dt><dd>${a.balance_at || a.kind === "demo" ? money(a.balance, a.currency) : "—"}</dd></div></dl>
-        ${a.kind === "demo" && a.mt5_created ? `<p class="note" style="font-size:13px">Your demo account is ready; if it shows a zero balance, contact support.</p>` : ""}${a.has_password ? `<div class="row"><button class="btn sm pri" data-pw="${esc(a.id)}">Show my MT5 password</button><small class="muted">Shown once only. Save it somewhere safe.</small></div>` : ""}${a.balance_at ? `<small class="muted">Balance updated ${fDT(a.balance_at)}. Live balance and equity are in MT5.</small>` : ""}`
+        ${a.kind === "demo" && a.mt5_created ? `<p class="note" style="font-size:13px">Your demo account is ready; if it shows a zero balance, contact support.</p>` : ""}${a.has_password ? `<div class="row"><button class="btn sm pri" data-pw="${esc(a.id)}">Show my MT5 password</button><small class="muted">Shown once only. Save it somewhere safe.</small></div>` : ""}${api() && a.login ? `<div class="row"><button class="btn sm" data-chpw="${esc(a.id)}" data-login="${esc(a.login)}">Change MT5 password</button><small class="muted">Changes it in MetaTrader 5 straight away.</small></div>` : ""}${a.balance_at ? `<small class="muted">Balance updated ${fDT(a.balance_at)}. Live balance and equity are in MT5.</small>` : ""}`
         : a.status === "creating" ? `<p class="muted" style="font-size:14px">Your account is being opened in MT5. This takes a few seconds; refresh the page in a moment.</p>` : a.status === "requested" && api() ? `<p class="muted" style="font-size:14px">Waiting for approval (${a.kind}, 1:${esc(a.leverage)}, ${esc(a.currency)}). Once approved, it opens at once and you can see your login here.</p>` : a.status === "requested" ? `<p class="muted" style="font-size:14px">We're opening this account (${a.kind}, 1:${esc(a.leverage)}, ${esc(a.currency)}). You'll get an email with your login, usually within one business day.</p>` : a.status === "rejected" ? `<p class="muted" style="font-size:14px">${esc(a.reject_reason)}</p>` : ""}</div>`;
   }
   function wireAccCards(pg) {
+    $$("[data-chpw]", pg).forEach(b => b.addEventListener("click", () => {
+      const m = modal("Change MT5 password", `<form id="chpw" style="display:grid;gap:12px" novalidate>
+        <p class="muted" style="font-size:14px">New password for MT5 login <b class="mono">${esc(b.dataset.login)}</b>. It changes in MetaTrader 5 immediately: use it the next time you log in on any device.</p>
+        ${fld("Your client-area password", inp("current", "", 'type="password" autocomplete="current-password" required'))}
+        ${fld("New MT5 password", inp("password", "", 'type="password" autocomplete="new-password" minlength="8" maxlength="16" required'))}
+        ${fld("Repeat the new MT5 password", inp("confirm", "", 'type="password" autocomplete="new-password" maxlength="16" required'))}
+        <p class="note" style="font-size:13px">8 to 16 characters, with upper- and lower-case letters and at least one number. No spaces.</p>
+        <p class="form-err" hidden></p><div class="row" style="justify-content:flex-end"><button class="btn pri" type="submit">Change password</button></div></form>`);
+      onSubmit($("#chpw", m.el), async v => {
+        if (v.password !== v.confirm) throw Object.assign(new Error("The two new passwords don't match."), { fields: { confirm: "Doesn't match" } });
+        const r = await rpc("changeMt5Password", b.dataset.chpw, v);
+        m.close(); toast(r.verified ? "MT5 password changed and confirmed by MT5" : "MT5 password changed");
+        S.me = await rpc("me"); render();
+      });
+    }));
     $$("[data-pw]", pg).forEach(b => b.addEventListener("click", async () => {
       try { const r = await rpc("revealPassword", b.dataset.pw); modal("Your MT5 password", `<p>Login <b class="mono">${esc(r.login)}</b> · Server <b class="mono">${esc(r.server)}</b></p><div class="pw">${esc(r.password)}</div><p class="note warn">This is the only time we show it. Write it down or save it in a password manager, then change it in MT5 (Tools → Options → Change).</p>`); S.me = await rpc("me"); render(); }
       catch (e) { toast(e.message); }

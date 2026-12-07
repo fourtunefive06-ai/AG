@@ -484,6 +484,23 @@ async function portal(req, res, p) {
     }
     if (p === "rpc") {
       const b = await readJson(req, 9 * 1024 * 1024), fn = PORTAL_RPC[b.method];
+      // The client changes their own MT5 password: checks, then MT5 (change, then confirm), then the record and the email
+      if (b.method === "changeMt5Password") {
+        const [accountId, d] = Array.isArray(b.args) ? b.args : [];
+        const prep = store.transaction(() => crm.portalMt5PasswordPrepare(c, accountId, d || {}));
+        let r;
+        if (mt5.cfg().mode !== "api" || !mt5.configured()) r = { ok: false, error: "MT5 Web API not configured (MT5_MODE=manual)" };
+        else {
+          try { const out = await mt5.changePassword(prep.login, String(d.password), "main"); r = { ok: true, verified: out.verified }; console.log(`MT5 password changed by the client for ${prep.login} (${out.command}${out.verified ? ", confirmed" : ", no check command on this server"})`); }
+          catch (e) {
+            const rc = String(e.message || "");
+            r = { ok: false, error: rc, network: !!(e.network || e.timeout), unverified: !!e.unverified, invalid: /Invalid parameters|password/i.test(rc) && !/permission|access denied|not found|unexpected answer/i.test(rc) && !e.unverified };
+            console.error(`✖ MT5 password change for ${prep.login} failed: ${rc}`);
+          }
+        }
+        const result = store.transaction(() => crm.portalMt5PasswordDone(c, accountId, r)); drainQueue();
+        return send(res, 200, { ok: true, result });
+      }
       if (!fn) return send(res, 404, { ok: false, error: "Unknown action" });
       const args = Array.isArray(b.args) ? b.args.slice(0, 4) : []; if (b.method === "ibApply") args[1] = meta; // the agreement records the IP it was accepted from
       let result = store.transaction(() => fn(c, ...args)); drainQueue();

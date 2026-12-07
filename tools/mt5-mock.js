@@ -17,7 +17,7 @@ const pwHash = pw => md5(Buffer.concat([md5(Buffer.from(String(pw), "utf16le")),
 
 function startMock(o = {}) {
   const cfg = Object.assign({ port: 0, manager: "1000", password: "Mock-webapi-1", from: 7000000, to: 7099999, groups: ["real\\absel-global\\ecn", "real\\absel-global\\stp", "demo\\absel-global\\ecn"] }, o);
-  const S = { users: new Map(), accounts: new Map(), deals: [], positions: [], next: cfg.from + 1000, nextDeal: 500000, fail: null, calls: [], auths: 0 };
+  const S = { users: new Map(), accounts: new Map(), deals: [], positions: [], next: cfg.from + 1000, nextDeal: 500000, fail: null, calls: [], auths: 0, pw: new Map(), pwStyle: cfg.pwStyle || "a", noPwRight: false };
   const inRange = l => Number(l) >= cfg.from && Number(l) <= cfg.to;
   const ok = (answer, extra) => Object.assign({ retcode: "0 Done" }, answer === undefined ? {} : { answer }, extra || {});
   const err = (rc, status = 200) => ({ status, body: { retcode: rc } });
@@ -65,12 +65,24 @@ function startMock(o = {}) {
       const login = body.Login && !S.ignoreLogin ? String(body.Login) : String(S.next++); // ignoreLogin: a server that picks the login itself
       if (!inRange(login)) return err("8 Access denied (login outside the manager's range)");
       if (userOf(login)) return err("3004 Login already exists");
-      putUser(Object.assign({}, body, { Login: Number(login), Balance: 0 })); return { body: ok(userOf(login)) };
+      putUser(Object.assign({}, body, { Login: Number(login), Balance: 0 })); S.pw.set(login, { main: qs.get("pass_main"), investor: qs.get("pass_investor") }); return { body: ok(userOf(login)) };
     }
     if (path === "/api/user/update" && method === "POST") {
       if (!body || !inRange(body.Login)) return err("8 Access denied (login outside the manager's range)"); if (!userOf(body.Login)) return err("13 Not found");
       if (body.Group && !cfg.groups.includes(body.Group)) return err("3 Invalid parameters (unknown group)");
       putUser(body); return { body: ok(userOf(body.Login)) };
+    }
+    // Passwords (S.pwStyle "a" = /api/user/change_password + check_password, "b" = /api/user/password/change + check, "none" = not on this server)
+    const pwCmd = { a: { change: "/api/user/change_password", check: "/api/user/check_password" }, b: { change: "/api/user/password/change", check: "/api/user/password/check" } }[S.pwStyle];
+    if (pwCmd && (path === pwCmd.change || path === pwCmd.check)) {
+      const login = qs.get("login"), type = String(qs.get("type") || "").toLowerCase(), pw = qs.get("password") || "";
+      if (!inRange(login)) return err("8 Access denied (login outside the manager's range)"); if (!userOf(login)) return err("13 Not found");
+      if (!["main", "investor"].includes(type)) return err("3 Invalid parameters (type)");
+      const cur = S.pw.get(String(login)) || {};
+      if (path === pwCmd.check) return cur[type] === pw ? { body: ok() } : err("3006 Invalid account password");
+      if (S.noPwRight) return err("1002 Not enough permissions");
+      if (pw.length < 8 || !/[a-z]/.test(pw) || !/[A-Z]/.test(pw) || !/\d/.test(pw)) return err("3 Invalid parameters (password too simple)");
+      S.pw.set(String(login), Object.assign({}, cur, { [type]: pw })); S.pwChanges = (S.pwChanges || 0) + 1; return { body: ok() };
     }
     return err("4 Not found", 404);
   }
@@ -100,6 +112,7 @@ function startMock(o = {}) {
         if (b.remove_deals) S.deals = S.deals.filter(d => !b.remove_deals.includes(d.Deal));
         if (b.positions) S.positions = b.positions;
         if (b.fail !== undefined) S.fail = b.fail;
+        if (b.pwStyle !== undefined) S.pwStyle = b.pwStyle; if (b.noPwRight !== undefined) S.noPwRight = !!b.noPwRight;
         const made = (b.manager || []).map(managerBalance);
         return reply(200, { ok: true, deals: made.map(d => String(d.Deal)) });
       }
