@@ -63,7 +63,9 @@ try {
     return async (method, ...args) => { const r = await fetch("http://127.0.0.1:4796/api/crm/rpc", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "absel-crm", cookie: ck }, body: JSON.stringify({ method, args }) }); const j = await r.json(); return { status: r.status, body: j, r: j.result }; };
   };
   const agent = await staff("dana"), ops = await staff("fatima"), admin = await staff("boss"), admin2 = await staff("boss2");
-  const req = (who, d) => who("mt5MoneyRequest", Object.assign({ account_id: "ACC1", type: "balance", direction: "in", amount: 100, reason: "Compensation for slippage" }, d));
+  const ask = (who, d) => who("mt5MoneyRequest", Object.assign({ account_id: "ACC1", type: "balance", direction: "in", amount: 100, reason: "Compensation for slippage" }, d));
+  // every manual operation: request → emailed code → confirm (the test server has no email, so it hands the code back)
+  const req = async (who, d) => { const r0 = await ask(who, d); if (r0.status !== 200) return r0; return who("mt5MoneyConfirmOtp", r0.r.money.id, r0.r.dev_code); };
 
   /* ---------- 2. switched off by default; only an admin switches it on ---------- */
   let r = await req(ops, {});
@@ -80,10 +82,25 @@ try {
   ok(r.status === 422 && /reason/.test(r.body.error), "a reason is required");
   r = await req(ops, { amount: -5 });
   ok(r.status === 422, "the amount must be positive (direction is chosen separately)");
+  // the email code
+  const calls0 = moneyCalls().length;
+  r = await ask(ops, { amount: 33, reason: "Code test one" });
+  ok(r.status === 200 && r.r.needs_code && r.r.money.status === "awaiting_otp" && /^\d{6}$/.test(r.r.dev_code) && r.r.sent_to && !r.r.money.otp_hash && moneyCalls().length === calls0, "a manual operation first emails a 6-digit code; nothing is sent to MT5 yet and the code isn't in the answer's record");
+  const c1 = r.r, wrong = c1.dev_code === "000000" ? "111111" : "000000";
+  r = await admin("mt5MoneyConfirmOtp", c1.money.id, c1.dev_code);
+  ok(r.status === 403 && moneyCalls().length === calls0, "only the person who entered it can enter the code");
+  r = await ops("mt5MoneyConfirmOtp", c1.money.id, wrong);
+  ok(r.status === 422 && /4 tries left/.test(r.body.error), "a wrong code is refused (tries counted)");
+  r = await ops("mt5MoneyResendOtp", c1.money.id);
+  ok(r.status === 422 && /less than a minute/.test(r.body.error), "a new code at most once a minute");
+  for (let i = 0; i < 4; i++) r = await ops("mt5MoneyConfirmOtp", c1.money.id, wrong);
+  ok(/cancelled/.test(r.body.error) && moneyCalls().length === calls0 && acc(logins[0]).Balance === 0, "5 wrong codes cancel it; nothing was sent");
+  r = await ops("mt5MoneyConfirmOtp", c1.money.id, c1.dev_code);
+  ok(r.status === 422 && acc(logins[0]).Balance === 0, "the right code after the cancel does nothing");
   r = await req(ops, {});
   ok(r.status === 200 && r.r.ok && r.r.money.status === "done" && r.r.money.ticket && acc(logins[0]).Balance === 100, "operations: $100 balance in, under the limit → posted in MT5 straight away with the deal ticket");
   ok(/^ADJ MO/.test(moneyCalls().at(-1).query.comment) && moneyCalls().at(-1).query.type === "2", "sent as a balance deal (type 2) with a unique ADJ comment");
-  r = await req(ops, {});
+  r = await ask(ops, {});
   ok(r.status === 422 && /Yes, this is a second one/.test(r.body.error) && acc(logins[0]).Balance === 100, "the same operation twice within 2 minutes is stopped as a likely double click");
   r = await req(ops, { confirm_repeat: true });
   ok(r.status === 200 && acc(logins[0]).Balance === 200, "…and goes through when the person confirms it is a second one");
@@ -106,6 +123,7 @@ try {
   r = await admin("mt5MoneyApprove", big);
   ok(r.status !== 200 && acc(logins[0]).Balance === 950, "approving again does nothing");
   r = await req(admin, { amount: 600, reason: "Manual adjustment test" });
+  ok(r.r.waiting && r.r.money.status === "awaiting_approval", "above $500: after the code it waits for a second admin");
   const own = r.r.money.id;
   r = await admin("mt5MoneyApprove", own);
   ok(r.status !== 200 && /Another admin/.test(r.body.error), "an admin can't approve their own operation");
@@ -151,6 +169,8 @@ try {
   srv.kill(); srv = null; await new Promise(r => setTimeout(r, 300));
   const { openStore } = require("../lib/store-sqlite.js"), st = openStore(DB, path.join(ROOT, "db", "schema.sql"));
   const ev = st.all("logins").map(g => g.event);
+  ok(ev.includes("mt5_money_otp_ok") && ev.includes("mt5_money_otp_failed"), "codes confirmed and failed are in the security log");
+  ok(!JSON.stringify(st.all("mt5_ops")).includes(c1.dev_code) || st.all("mt5_ops").every(o => !o.otp_hash || o.otp_hash.length === 64), "only a hash of the code is kept");
   ok(ev.includes("mt5_money_on") && ev.includes("mt5_money_posted") && ev.includes("mt5_money_approved") && ev.includes("mt5_money_rejected") && ev.includes("mt5_money_failed"), "switching on, posts, approvals, rejections and failures are in the security log");
   ok(st.all("activities").some(x => /Credit given of \$50 on \d+ posted in MT5 \(deal #\d+/.test((x.data || {}).label || "")), "each posting is in the client's timeline with the deal");
   ok(st.all("messages").some(m => /Credit added to your account/.test(m.subject || "")), "“tell the client” sends an email");
@@ -159,4 +179,4 @@ try {
   if (srv) srv.kill();
   await mock.close(); fs.rmSync(tmp, { recursive: true, force: true });
 }
-console.log(`✔ MT5 money: ${passed} checks passed (off by default, admin switch, roles, reason, double-click guard, balance and credit in/out, second approval above $500, lost answers never resent, deposits and withdrawals posted on approval, audit trail)`);
+console.log(`✔ MT5 money: ${passed} checks passed (off by default, admin switch, roles, reason, email code (6 digits, only the person who entered it, 5 tries, resend limit), double-click guard, balance and credit in/out, second approval above $500, lost answers never resent, deposits and withdrawals posted on approval, audit trail)`);
