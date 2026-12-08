@@ -36,14 +36,16 @@ try {
   await assert.rejects(mt5.updateUser(9000001, { leverage: 100 }), e => e.range === true); passed++;
   ok(mock.state.calls.length === callsBefore, "nothing sent to MT5 for an out-of-range login");
   ok(alerts.length === 2 && /outside the Absel Global range/.test(alerts[0]), "range lock alerted");
-  // no money movement: there is no balance, credit or trade function, and anything that would change money is refused before a request
+  // no trading: there is no order or trade function; money only through moneyOp (approved back-office operations)
   ok(!Object.keys(mt5).some(k => /balance|credit|bonus|deposit|withdraw|trade|order/i.test(k)), "lib/mt5.js has no balance, credit or trade function");
-  ok(![...mt5.ALLOWED].some(c => /^(trade|order)\//.test(c) || /balance|credit|position\/(update|delete|close)/.test(c)), "the allow-list has only reads, user/add and user/update");
-  ok(!/\/api\/(trade|order)|position\/(update|delete)/.test(require("fs").readFileSync(new URL("../lib/mt5.js", import.meta.url), "utf8")), "no balance or trade endpoint anywhere in lib/mt5.js");
-  // the allow-list itself: trade/balance (and every other money or trade command) is refused before any request
+  // money goes only through trade/balance (moneyOp, used for approved operations: tools/mt5-money-test.mjs); no orders or position changes
+  ok(![...mt5.ALLOWED].some(c => (/^(trade|order)\//.test(c) && c !== "trade/balance") || /credit|position\/(update|delete|close)/.test(c)), "the allow-list has only reads, user/add, user/update, passwords and trade/balance");
+  { const src = require("fs").readFileSync(new URL("../lib/mt5.js", import.meta.url), "utf8");
+    ok(!/\/api\/order|\/api\/trade\/(?!balance)|position\/(update|delete)/.test(src) && (src.match(/\/api\/trade\/balance/g) || []).length === 1, "no order or trade endpoint in lib/mt5.js; trade/balance in one place only (moneyOp)"); }
+  // the allow-list itself: every trade, order and position command is refused before any request (trade/balance is moneyOp's)
   const nRaw = mock.state.calls.length, aRaw = alerts.length;
-  for (const p of ["/api/trade/balance?login=7000001&type=2&balance=100", "/api/trade/balance?login=7000001&type=3&balance=100", "/api/order/add", "/api/position/delete", "/api/deal/update"]) { assert.throws(() => mt5.checkCommand(p), e => e.refused === true); passed++; }
-  ok(mock.state.calls.length === nRaw && alerts.length === aRaw + 5, "trade/balance, credit, order, position and deal changes are impossible: refused and alerted, nothing sent");
+  for (const p of ["/api/trade/transaction", "/api/order/add", "/api/position/delete", "/api/deal/update", "/api/user/delete"]) { assert.throws(() => mt5.checkCommand(p), e => e.refused === true); passed++; }
+  ok(mock.state.calls.length === nRaw && alerts.length === aRaw + 5, "order, trade, position, deal and user-delete commands are impossible: refused and alerted, nothing sent (money only via moneyOp)");
   for (const p of ["/api/user/add", "/api/user/get?login=1", "/api/group/get?group=x", "/api/user/logins?group=x", "/api/user/get_batch?login=1"]) mt5.checkCommand(p, p === "/api/user/add" ? { Group: "x" } : undefined);
   passed++;
   const sent0 = mock.state.calls.length, alerts0 = alerts.length;
