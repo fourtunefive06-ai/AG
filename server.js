@@ -343,7 +343,10 @@ const ASYNC_RPC = {
   },
   // MT5 money: manual balance / credit, in / out, with a second admin approval above the limit
   listMoneyOps: (u, f) => crm.listMoneyOps(u, f),
-  async mt5MoneyRequest(u, d) { const r = store.transaction(() => crm.mt5MoneyRequest(u, d)); if (!r.op) return { ok: true, waiting: true, money: r.money }; const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
+  // Manual operations: the 6-digit code is emailed (with the details) to the MT5 money email; nothing goes to MT5 before it is entered
+  async mt5MoneyRequest(u, d) { const r = store.transaction(() => crm.mt5MoneyRequest(u, d)); const dev = await sendMoneyOtp(r.otp); return { ok: true, needs_code: true, sent_to: maskEmail(r.otp.to), dev_code: dev || undefined, money: r.money }; },
+  async mt5MoneyResendOtp(u, id) { const r = store.transaction(() => crm.mt5MoneyResendOtp(u, id)); const dev = await sendMoneyOtp(r.otp); return { ok: true, sent_to: maskEmail(r.otp.to), dev_code: dev || undefined }; },
+  async mt5MoneyConfirmOtp(u, id, code) { const r = store.transaction(() => crm.mt5MoneyConfirmOtp(u, id, code)); if (!r.op) return { ok: true, waiting: true, money: r.money }; const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
   async mt5MoneyApprove(u, id) { const r = store.transaction(() => crm.mt5MoneyApprove(u, id)); const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
   mt5MoneyReject: (u, id, why) => store.transaction(() => crm.mt5MoneyReject(u, id, why)),
   async mt5MoneyRetry(u, id) { const op = store.transaction(() => crm.mt5MoneyRetry(u, id)); const out = await mt5Run(op, null, "money", u); const o = store.get("mt5_ops", id);
@@ -431,6 +434,12 @@ const siteUrl = () => (crm.getSettings().site_url || "").replace(/\/+$/, "") || 
 const brand = () => ((crm.getSettings().portal || {}).brand) || "Absel Global";
 // Verification and reset links are emailed directly and never stored in the message log
 // strict: throw when the email can't be sent (staff actions show the reason); otherwise only log it
+const maskEmail = e => String(e || "").replace(/^(.)(.*)(.@.*)$/, (m, a, b, c) => a + "•".repeat(Math.min(6, b.length)) + c);
+// The MT5 money code. The code is never logged in production; in development (no email set up) it is returned so it can be typed in.
+async function sendMoneyOtp(m) {
+  try { await sendBranded(m.to, { subject: m.subject, preheader: m.preheader, body: m.body, category: "transactional", audience: "staff" }); return null; }
+  catch (e) { if (!IS_PROD) return m.code; console.error("MT5 money code email failed:", e.message); throw new CrmError("The confirmation code couldn't be emailed: " + e.message + ". Nothing was sent to MT5.", 502); }
+}
 async function sendClientLink(kind, to, firstName, token, strict = false) {
   const link = siteUrl() + "/portal/#" + kind + "?t=" + encodeURIComponent(token);
   const mail = crm.systemEmail(kind === "verify" ? "tpl_sys_verify" : "tpl_sys_reset", { first_name: firstName, company: brand(), [kind === "verify" ? "verify_url" : "reset_url"]: link });
