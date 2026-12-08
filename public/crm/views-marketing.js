@@ -111,6 +111,67 @@
 
   /* ========================================================== BROADCASTS */
   const BSTAT = { draft: ["Draft", "var(--muted)"], pending_approval: ["Waiting approval", "var(--warn)"], scheduled: ["Scheduled", "var(--cta)"], sending: ["Sending", "var(--cta)"], done: ["Sent", "var(--up)"], cancelled: ["Stopped", "var(--down)"] };
+  /* Joining bonus campaigns: every new live MT5 account gets a claim; approving it posts the credit in MT5 (no email code) */
+  C.views.bonuscamp = {
+    title: "Joining bonus",
+    async render(page, r, alive) {
+      const p = r.params, me = C.state.user, canEdit = me.role === "admin" || me.role === "marketing_manager", canApprove = ["admin", "operations", "marketing_manager"].includes(me.role);
+      const [cs, claims] = await Promise.all([API.call("listBonusCampaigns"), API.call("listBonusClaims", { campaign_id: p.c || "", status: p.st === "all" ? "" : p.st || "eligible" })]); if (!alive()) return;
+      const ST = { eligible: ["warn", "to approve"], sending: ["info", "sending"], done: ["good", "credited"], failed: ["bad", "failed"], unknown: ["warn", "not confirmed"], rejected: ["", "rejected"] };
+      const CS = { draft: "var(--muted)", active: "var(--up)", paused: "#d97706", ended: "var(--muted)" };
+      page.innerHTML = `${cs.money ? "" : `<div class="c-banner">MT5 money posting is switched off (Client area settings → MT5). Claims are collected, but approving needs it switched on.</div>`}
+        <div class="c-row"><h3 style="margin:0">Campaigns</h3><span class="sp"></span>${canEdit ? `<button class="c-btn pri" id="jbNew">New joining bonus campaign</button>` : ""}</div>
+        <div class="c-tbox"><div class="c-scroll"><table class="c-table" style="min-width:900px"><thead><tr><th>Campaign</th><th class="r">Bonus</th><th>Dates</th><th>Rules</th><th class="r">Claims</th><th class="r">Credited</th><th>Status</th><th></th></tr></thead><tbody>
+        ${cs.rows.map(c => `<tr><td><b>${esc(c.name)}</b><small>by ${esc(c.created_by_name)}</small></td><td class="num"><b>${money(c.amount)}</b><small>credit</small></td><td class="mono">${esc(c.starts_on)} → ${esc(c.ends_on || "open")}</td>
+          <td><small>${c.require_kyc ? "KYC approved" : "no KYC needed"} · one per client${c.max_claims ? " · max " + num(c.max_claims) : ""}</small></td>
+          <td class="num"><a href="${C.href("bonuscamp?c=" + encodeURIComponent(c.id) + "&st=eligible")}">${num(c.claims.to_approve)} to approve</a><small>${num(c.claims.total)} total${c.claims.failed ? " · " + c.claims.failed + " failed" : ""}</small></td>
+          <td class="num">${num(c.claims.credited)}<small>${money(c.credited_amount)}</small></td><td><span class="c-pill plain" style="--c:${CS[c.status]}">${esc(c.status)}${c.status === "active" && !c.running ? " (outside dates)" : ""}</span></td>
+          <td class="r" style="white-space:nowrap">${canEdit ? `<button class="c-btn sm" data-edit="${esc(c.id)}">Edit</button> ` : ""}${c.status === "active" && (canEdit || canApprove) ? `<button class="c-btn sm" data-scan="${esc(c.id)}" title="Add live accounts opened in the campaign dates that have no claim yet">Find eligible accounts</button>` : ""}</td></tr>`).join("")}
+        </tbody></table></div>${cs.rows.length ? "" : '<div class="c-empty"><b>No campaigns yet</b><p>Create one: every live MT5 account opened while it runs becomes eligible for the bonus.</p></div>'}</div>
+        <div class="c-row" style="margin-top:18px"><h3 style="margin:0">Claims</h3><span class="sp"></span>
+          ${sel("c", [["", "All campaigns"]].concat(cs.rows.map(c => [c.id, c.name])), p.c || "", 'id="jbC" aria-label="Campaign"')}
+          <div class="c-seg">${[["eligible", "To approve"], ["done", "Credited"], ["problem", "Failed"], ["rejected", "Rejected"], ["all", "All"]].map(([k, l]) => `<button data-st="${k}" class="${(p.st || "eligible") === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
+        ${canApprove && (p.st || "eligible") === "eligible" && claims.length ? `<div class="c-row"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="jbAll"> Select all</label><span class="sp"></span><button class="c-btn good" id="jbApprove" disabled>Approve selected and credit in MT5</button></div>` : ""}
+        <div class="c-tbox"><div class="c-scroll"><table class="c-table" style="min-width:1000px"><thead><tr><th></th><th>Eligible since</th><th>Client</th><th>MT5 login</th><th>Campaign</th><th class="r">Credit</th><th>KYC</th><th>Status</th><th></th></tr></thead><tbody>
+        ${claims.map(o => `<tr><td>${o.status === "eligible" && canApprove ? `<input type="checkbox" data-pick="${esc(o.id)}">` : ""}</td><td class="mono">${fDT(o.created_at)}</td>
+          <td>${o.client ? `<a href="${C.href("client/" + o.client.id)}"><b>${esc(o.client.name)}</b></a><small>${esc(o.client.email)}</small>` : "—"}</td><td class="mono">${esc(o.login)}</td><td>${esc(o.campaign)}</td><td class="num"><b>${money(o.amount)}</b></td>
+          <td><span class="c-tag ${o.kyc === "approved" ? "good" : "warn"}">${esc(o.kyc)}</span></td>
+          <td><span class="c-tag ${(ST[o.status] || [""])[0]}">${esc((ST[o.status] || [o.status])[1])}</span>${o.ticket ? `<small class="mono">deal #${esc(o.ticket)}</small>` : ""}${(o.approvals || []).map(z => `<small>✓ ${esc(z.name)}</small>`).join("")}${o.error && o.status !== "done" ? `<small>${esc(o.error)}</small>` : ""}${o.reject_reason ? `<small>${esc(o.reject_reason)}</small>` : ""}</td>
+          <td class="r">${o.status === "eligible" && canApprove ? `<button class="c-btn sm danger" data-rej="${esc(o.id)}">Reject</button>` : ""}</td></tr>`).join("")}
+        </tbody></table></div>${claims.length ? "" : '<div class="c-empty"><b>Nothing here</b></div>'}</div>
+        <p class="muted" style="font-size:12.5px">Approving posts the bonus as MT5 <b>credit</b> (not withdrawable) with comment <span class="mono">JOINBONUS &lt;id&gt;</span>. The campaign is the authorisation, so no email code is needed. Failed ones can be retried from Client money → MT5 money.</p>`;
+      const go = patch => C.go("bonuscamp", Object.assign({}, p, patch)), again = () => C.render();
+      $$("[data-st]").forEach(b => b.addEventListener("click", () => go({ st: b.dataset.st })));
+      $("#jbC").addEventListener("change", e => go({ c: e.target.value }));
+      const picks = () => $$("[data-pick]").filter(x => x.checked).map(x => x.dataset.pick), btn = $("#jbApprove");
+      const upd = () => { if (btn) { const n = picks().length; btn.disabled = !n; btn.textContent = n ? `Approve ${n} and credit in MT5` : "Approve selected and credit in MT5"; } };
+      $$("[data-pick]").forEach(x => x.addEventListener("change", upd));
+      const all = $("#jbAll"); if (all) all.addEventListener("change", () => { $$("[data-pick]").forEach(x => { x.checked = all.checked; }); upd(); });
+      if (btn) btn.addEventListener("click", async () => {
+        const ids = picks(), rows = claims.filter(o => ids.includes(o.id)), total = rows.reduce((t, o) => t + o.amount, 0);
+        if (!(await confirmBox("Approve joining bonuses", `Credit ${money(total)} in MT5 to ${ids.length} account${ids.length > 1 ? "s" : ""}?\n\n${rows.slice(0, 8).map(o => `${o.login} · ${o.client ? o.client.name : ""} · ${money(o.amount)}`).join("\n")}${rows.length > 8 ? "\n…" : ""}`, "Approve and credit", false))) return;
+        btn.disabled = true; btn.textContent = "Crediting in MT5…";
+        try { const x = await API.call("approveBonusClaims", ids);
+          toast(`${x.done} credited in MT5${x.failed.length ? ` · ${x.failed.length} failed (${x.failed[0].error})` : ""}${x.unknown ? ` · ${x.unknown} not confirmed` : ""}${x.skipped.length ? ` · ${x.skipped.length} skipped: ${x.skipped[0].why}` : ""}`); } catch (e) { toast(e.message); }
+        again();
+      });
+      $$("[data-rej]").forEach(b => b.addEventListener("click", () => modal({ title: "Reject joining bonus", body: field("Reason", inp("reason", "", 'required placeholder="e.g. Duplicate person, existing client"'), "full"), submit: "Reject",
+        onSubmit: async v => { await API.call("rejectBonusClaim", b.dataset.rej, v.reason); toast("Rejected"); again(); } })));
+      $$("[data-scan]").forEach(b => b.addEventListener("click", async () => { try { const x = await API.call("scanBonusCampaign", b.dataset.scan); toast(x.added ? `${x.added} eligible account${x.added > 1 ? "s" : ""} added` : "No new eligible accounts"); again(); } catch (e) { toast(e.message); } }));
+      const edit = c => modal({ title: c ? "Edit campaign" : "New joining bonus campaign", submit: "Save",
+        body: `<div class="c-grid">${field("Name", inp("name", c ? c.name : "", 'required placeholder="e.g. Welcome $100 – December"'), "full")}
+          ${field("Bonus credit per account (USD)", inp("amount", c ? c.amount : 100, 'type="number" min="1" max="1000" step="1" required'))}${field("Status", sel("status", [["draft", "Draft (not collecting)"], ["active", "Active (new accounts become eligible)"], ["paused", "Paused"], ["ended", "Ended"]], c ? c.status : "draft"))}
+          ${field("Starts", inp("starts_on", c ? c.starts_on : todayStr(), 'type="date" required'))}${field("Ends (optional)", inp("ends_on", c ? c.ends_on : "", 'type="date"'))}
+          ${field("Maximum accounts (0 = no limit)", inp("max_claims", c ? c.max_claims : 0, 'type="number" min="0" step="1"'))}
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="require_kyc" value="1" ${!c || c.require_kyc ? "checked" : ""}> Only after KYC is approved</label>
+          <label class="full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="tell_client" value="1" ${!c || c.tell_client !== false ? "checked" : ""}> Email the client when the bonus is credited</label>
+          ${field("Terms (internal note, optional)", '<textarea class="c-ta" name="terms" rows="3">' + esc(c ? c.terms || "" : "") + "</textarea>", "full")}</div>
+          <p class="muted" style="font-size:12px">One bonus per client per campaign, for live accounts opened between the dates. Each one still needs an approval here before it is credited in MT5.</p>`,
+        onSubmit: async v => { await API.call("saveBonusCampaign", Object.assign({ id: c ? c.id : undefined }, v, { amount: Number(v.amount), max_claims: Number(v.max_claims || 0), require_kyc: !!v.require_kyc, tell_client: !!v.tell_client })); toast("Saved"); again(); } });
+      const nb = $("#jbNew"); if (nb) nb.addEventListener("click", () => edit(null));
+      $$("[data-edit]").forEach(b => b.addEventListener("click", () => edit(cs.rows.find(c => c.id === b.dataset.edit))));
+    },
+  };
   C.views.broadcasts = {
     title: "Broadcasts",
     async render(page, r, alive) {
