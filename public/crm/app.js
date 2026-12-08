@@ -232,6 +232,7 @@
       { title: "", items: [
         ["mkt", "Marketing overview", "pie", isMkt, "", "Leads, cost and FTDs by channel and campaign"],
         ["campaigns", "Campaigns & spend", "megaphone", isMkt, "", "Campaigns, budgets and spend"],
+        ["bonuscamp", "Joining bonus", "gift", () => isMkt() || isOps() || role() === "marketing_manager", "", "$ credit for every new live MT5 account: campaigns and approvals"],
         ["broadcasts", "Broadcasts", "send", isMkt, "broadcasts", "One WhatsApp or email to a group of leads"],
         ["sources", "Lead sources", "plug", isMkt, "", "Website, Meta, Google and API lead sources"],
         ["leads", "Leads (view only)", "list", () => isMkt() && !isSales(), "", "Browse the leads marketing brought in"]] },

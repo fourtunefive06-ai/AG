@@ -348,6 +348,15 @@ const ASYNC_RPC = {
   async mt5MoneyResendOtp(u, id) { const r = store.transaction(() => crm.mt5MoneyResendOtp(u, id)); const dev = await sendMoneyOtp(r.otp); return { ok: true, sent_to: maskEmail(r.otp.to), dev_code: dev || undefined }; },
   async mt5MoneyConfirmOtp(u, id, code) { const r = store.transaction(() => crm.mt5MoneyConfirmOtp(u, id, code)); if (!r.op) return { ok: true, waiting: true, money: r.money }; const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
   async mt5MoneyApprove(u, id) { const r = store.transaction(() => crm.mt5MoneyApprove(u, id)); const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
+  // Joining bonus campaigns: approving claims posts the credit in MT5, one after another
+  listBonusCampaigns: u => crm.listBonusCampaigns(u), listBonusClaims: (u, f) => crm.listBonusClaims(u, f),
+  saveBonusCampaign: (u, d) => store.transaction(() => crm.saveBonusCampaign(u, d)), scanBonusCampaign: (u, id) => store.transaction(() => crm.scanBonusCampaign(u, id)),
+  rejectBonusClaim: (u, id, why) => store.transaction(() => crm.rejectBonusClaim(u, id, why)),
+  async approveBonusClaims(u, ids) {
+    const r = store.transaction(() => crm.approveBonusClaims(u, ids)), res = { done: 0, failed: [], unknown: 0, skipped: r.skipped };
+    for (const op of r.ops) { try { const out = await mt5Run(op, null, "money", u); if (out.ok) res.done++; else if (out.unknown) res.unknown++; else res.failed.push({ login: op.login, error: out.error }); } catch (e) { res.failed.push({ login: op.login, error: e.message }); } }
+    return res;
+  },
   mt5MoneyReject: (u, id, why) => store.transaction(() => crm.mt5MoneyReject(u, id, why)),
   async mt5MoneyRetry(u, id) { const op = store.transaction(() => crm.mt5MoneyRetry(u, id)); const out = await mt5Run(op, null, "money", u); const o = store.get("mt5_ops", id);
     return { ok: out.ok, unknown: !!(o && o.status === "unknown"), checked_none: out.found === false, error: out.error, status: o && o.status, ticket: o && o.ticket }; },
