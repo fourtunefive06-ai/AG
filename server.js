@@ -285,7 +285,7 @@ const RPC = {
   setClientStatus: (u, id, st, why) => crm.setClientStatus(u, id, st, why), listKyc: (u, f) => crm.listKyc(u, f), decideKyc: (u, id, d, why) => crm.decideKyc(u, id, d, why),
   listAccountRequests: (u, f) => crm.listAccountRequests(u, f), openAccount: (u, id, d) => crm.openAccount(u, id, d), rejectAccount: (u, id, why) => crm.rejectAccount(u, id, why),
   setAccountPassword: (u, id, pw) => crm.setAccountPassword(u, id, pw), updateAccount: (u, id, d) => crm.updateAccount(u, id, d),
-  listPayments: (u, f) => crm.listPayments(u, f), decidePayment: (u, id, a, d) => crm.decidePayment(u, id, a, d), importBalances: (u, rows) => crm.importBalances(u, rows),
+  listPayments: (u, f) => crm.listPayments(u, f), importBalances: (u, rows) => crm.importBalances(u, rows),
   // MT5 Web API
   mt5Status: u => Object.assign(crm.mt5Status(u), { api: mt5.status(), syncing: mt5Syncing }), listMt5Unlinked: (u, f) => crm.listMt5Unlinked(u, f), mt5LinkAccount: (u, id, d) => crm.mt5LinkAccount(u, id, d),
   mt5IgnoreUnlinked: (u, id, why) => crm.mt5IgnoreUnlinked(u, id, why), mt5Reconcile: (u, f) => crm.mt5Reconcile(u, f), listMt5Ops: (u, f) => crm.listMt5Ops(u, f),
@@ -335,6 +335,19 @@ const ASYNC_RPC = {
     return store.transaction(() => crm.staffMt5PasswordDone(u, id, r, password, { show_client: !!o.show_client }));
   },
   async mt5Leverage(u, id, lev) { const r = store.transaction(() => crm.mt5Leverage(u, id, lev)); return mt5Run(r.op, r.account, "account", u); },
+  // Client deposits (Complete) and withdrawals (final approval) are posted in MT5 when MT5 money posting is on
+  async decidePayment(u, id, a, d) {
+    const r = store.transaction(() => crm.decidePayment(u, id, a, d)); if (!r || !r.op) return r;
+    const out = await mt5Run(r.op, r.payment, "payment", u);
+    return Object.assign({}, out.payment, { mt5_posted: !!out.ok, mt5_error: out.error || null, mt5_unknown: !!out.unknown });
+  },
+  // MT5 money: manual balance / credit, in / out, with a second admin approval above the limit
+  listMoneyOps: (u, f) => crm.listMoneyOps(u, f),
+  async mt5MoneyRequest(u, d) { const r = store.transaction(() => crm.mt5MoneyRequest(u, d)); if (!r.op) return { ok: true, waiting: true, money: r.money }; const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
+  async mt5MoneyApprove(u, id) { const r = store.transaction(() => crm.mt5MoneyApprove(u, id)); const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
+  mt5MoneyReject: (u, id, why) => store.transaction(() => crm.mt5MoneyReject(u, id, why)),
+  async mt5MoneyRetry(u, id) { const op = store.transaction(() => crm.mt5MoneyRetry(u, id)); const out = await mt5Run(op, null, "money", u); const o = store.get("mt5_ops", id);
+    return { ok: out.ok, unknown: !!(o && o.status === "unknown"), checked_none: out.found === false, error: out.error, status: o && o.status, ticket: o && o.ticket }; },
   async mt5Check(u, id) { const op = store.transaction(() => crm.mt5OpToCheck(u, id)); return mt5Run(op, null, "account", u); },
   // Operations: read MT5 now instead of waiting for the timer
   // Settings card: does each MT5 group in Client area settings exist? (group/get, cached for a minute)

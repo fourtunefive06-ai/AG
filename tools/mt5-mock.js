@@ -2,7 +2,7 @@
 /* Mock MT5 Web API for development and tests (plain HTTP, in memory).
    - the manager sign-in handshake (auth/start + auth/answer) with a fixed password; the session belongs to the TCP connection
    - users, accounts, deals and positions; new logins come from the login range (new accounts start at zero)
-   - refuses: wrong password, calls without a session, logins outside the range; it has no balance or trade endpoint
+   - refuses: wrong password, calls without a session, logins outside the range; money only via /api/trade/balance (balance type 2, credit type 3, check_margin)
    - POST /_set (JSON) changes the state for tests: { users, accounts, deals, positions, manager: [{ login, amount, comment }],
      fail: { path, mode: "timeout"|"error"|"drop", times }, reset }. "manager" is operations crediting or debiting in MT5 Manager
      (outside our system): the balance changes and a balance deal with that comment appears.
@@ -72,6 +72,19 @@ function startMock(o = {}) {
       if (body.Group && !cfg.groups.includes(body.Group)) return err("3 Invalid parameters (unknown group)");
       putUser(body); return { body: ok(userOf(body.Login)) };
     }
+    // Money: /api/trade/balance?login&type=2|3&balance=±amount&comment&check_margin
+    if (path === "/api/trade/balance") {
+      S.moneyCalls = (S.moneyCalls || 0) + 1;
+      const login = qs.get("login"), type = Number(qs.get("type")), amt = Math.round(Number(qs.get("balance")) * 100) / 100, comment = qs.get("comment") || "";
+      if (!inRange(login)) return err("8 Access denied (login outside the manager's range)"); if (!userOf(login)) return err("13 Not found");
+      if (![2, 3].includes(type) || !amt) return err("3 Invalid parameters");
+      const a = accOf(login), field = type === 2 ? "Balance" : "Credit"; a.Credit = a.Credit || 0;
+      if (qs.get("check_margin") === "1" && amt < 0 && (a.Equity - a.Margin) + amt < 0) return err("10019 Not enough money");
+      a[field] = Math.round(((a[field] || 0) + amt) * 100) / 100; a.Equity = Math.round((a.Equity + amt) * 100) / 100; a.MarginFree = Math.round((a.Equity - a.Margin) * 100) / 100; S.accounts.set(String(login), a);
+      const now = Date.now(), d = { Deal: S.nextDeal++, Login: Number(login), Time: Math.floor(now / 1000), TimeMsc: now, Action: type, Entry: 0, Symbol: "", Volume: 0, VolumeExt: 0, Price: 0, Profit: amt, Commission: 0, Storage: 0, Comment: comment };
+      S.deals.push(d);
+      return { body: ok({ ticket: d.Deal }) };
+    }
     // Passwords (S.pwStyle "a" = /api/user/change_password + check_password, "b" = /api/user/password/change + check, "none" = not on this server)
     const pwCmd = { a: { change: "/api/user/change_password", check: "/api/user/check_password" }, b: { change: "/api/user/password/change", check: "/api/user/password/check" } }[S.pwStyle];
     if (pwCmd && (path === pwCmd.change || path === pwCmd.check)) {
@@ -112,7 +125,7 @@ function startMock(o = {}) {
         if (b.remove_deals) S.deals = S.deals.filter(d => !b.remove_deals.includes(d.Deal));
         if (b.positions) S.positions = b.positions;
         if (b.fail !== undefined) S.fail = b.fail;
-        if (b.pwStyle !== undefined) S.pwStyle = b.pwStyle; if (b.noPwRight !== undefined) S.noPwRight = !!b.noPwRight;
+                if (b.pwStyle !== undefined) S.pwStyle = b.pwStyle; if (b.noPwRight !== undefined) S.noPwRight = !!b.noPwRight;
         const made = (b.manager || []).map(managerBalance);
         return reply(200, { ok: true, deals: made.map(d => String(d.Deal)) });
       }
