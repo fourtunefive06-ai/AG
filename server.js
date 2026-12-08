@@ -118,11 +118,11 @@ async function drainQueue() {
       if (!m || m.status !== "queued") continue;
       if (store.transaction(() => crm.skipQueuedImportWelcome(m.id))) continue; // imported leads: no welcome / intro
       try {
-        const r = m.channel === "email" ? await sendBranded(m.to, m) : await channels.sendWhatsApp(m);
-        store.transaction(() => crm.markMessage(m.id, "sent", { provider_id: r.provider_id }));
+        const r = m.channel === "email" ? await sendBranded(m.to, crm.pwMailFor(m)) : await channels.sendWhatsApp(m);
+        store.transaction(() => { crm.markMessage(m.id, "sent", { provider_id: r.provider_id }); crm.pwMailDone(m.id); });
       } catch (e) {
         m.attempts = (m.attempts || 0) + 1;
-        if (e.notConfigured) store.transaction(() => crm.markMessage(m.id, "skipped", { error: e.message }));
+        if (e.notConfigured) store.transaction(() => { crm.markMessage(m.id, "skipped", { error: e.message }); crm.pwMailDone(m.id); });
         else if (e.kind && PAUSE_MIN[e.kind] && m.attempts < 8) {
           // Provider blocked / at its limit: keep this and every other email queued, pause email, try again later
           m.error = String(e.message).slice(0, 300); store.put("messages", m); sendQueue.push(m, true);
@@ -131,7 +131,7 @@ async function drainQueue() {
           clearTimeout(resumeTimer); resumeTimer = setTimeout(drainQueue, Math.max(1000, until - Date.now() + 1000)); if (resumeTimer.unref) resumeTimer.unref();
         }
         else if (e.retry && m.attempts < 4) { store.put("messages", m); setTimeout(() => { sendQueue.push(m); drainQueue(); }, 60000 * m.attempts); }
-        else store.transaction(() => crm.markMessage(m.id, "failed", { error: e.message }));
+        else store.transaction(() => { crm.markMessage(m.id, "failed", { error: e.message }); crm.pwMailDone(m.id); });
       }
     }
   } finally { sending = false; }
