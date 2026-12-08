@@ -283,7 +283,7 @@ const RPC = {
   listLifecycle: (u, f) => crm.listLifecycle(u, f), markTradingStarted: (u, id) => crm.markTradingStarted(u, id), listTradingAccounts: (u, f) => crm.listTradingAccounts(u, f),
   opsOverview: u => crm.opsOverview(u), listClients: (u, f) => crm.listClients(u, f), getClient: (u, id) => crm.getClient(u, id), markEmailVerified: (u, id, reason) => crm.staffVerifyEmail(u, id, reason), getClientFile: (u, id) => crm.getClientFile(u, id),
   setClientStatus: (u, id, st, why) => crm.setClientStatus(u, id, st, why), listKyc: (u, f) => crm.listKyc(u, f), decideKyc: (u, id, d, why) => crm.decideKyc(u, id, d, why),
-  listAccountRequests: (u, f) => crm.listAccountRequests(u, f), openAccount: (u, id, d) => crm.openAccount(u, id, d), rejectAccount: (u, id, why) => crm.rejectAccount(u, id, why),
+  listAccountRequests: (u, f) => crm.listAccountRequests(u, f), rejectAccount: (u, id, why) => crm.rejectAccount(u, id, why),
   setAccountPassword: (u, id, pw) => crm.setAccountPassword(u, id, pw), updateAccount: (u, id, d) => crm.updateAccount(u, id, d),
   listPayments: (u, f) => crm.listPayments(u, f), importBalances: (u, rows) => crm.importBalances(u, rows),
   // MT5 Web API
@@ -344,6 +344,17 @@ const ASYNC_RPC = {
   // MT5 money: manual balance / credit, in / out, with a second admin approval above the limit
   listMoneyOps: (u, f) => crm.listMoneyOps(u, f),
   // Manual operations: the 6-digit code is emailed (with the details) to the MT5 money email; nothing goes to MT5 before it is entered
+  // Opening an account by hand: when MT5 is connected, the password operations typed is checked in MT5 first,
+  // so the client is never emailed a password MT5 doesn't accept.
+  async openAccount(u, id, d = {}) {
+    const login = String(d.login || "").replace(/\D/g, ""), pw = String(d.password || "");
+    if (mt5.cfg().mode === "api" && login && pw && mt5.inRange(login)) {
+      let ok = null; try { ok = await mt5.checkPassword(login, pw); } catch (e) { ok = null; }
+      if (ok === false) throw new CrmError(`MT5 says this isn't the main password of ${login}. Copy it again from MT5 Manager (check capitals and symbols), or leave it empty and use Change password after opening.`, 422, { password: "Not accepted by MT5" });
+      d = Object.assign({}, d, { pw_checked: ok });
+    }
+    return store.transaction(() => crm.openAccount(u, id, d));
+  },
   async mt5MoneyRequest(u, d) { const r = store.transaction(() => crm.mt5MoneyRequest(u, d)); const dev = await sendMoneyOtp(r.otp); return { ok: true, needs_code: true, sent_to: maskEmail(r.otp.to), dev_code: dev || undefined, money: r.money }; },
   async mt5MoneyResendOtp(u, id) { const r = store.transaction(() => crm.mt5MoneyResendOtp(u, id)); const dev = await sendMoneyOtp(r.otp); return { ok: true, sent_to: maskEmail(r.otp.to), dev_code: dev || undefined }; },
   async mt5MoneyConfirmOtp(u, id, code) { const r = store.transaction(() => crm.mt5MoneyConfirmOtp(u, id, code)); if (!r.op) return { ok: true, waiting: true, money: r.money }; const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
