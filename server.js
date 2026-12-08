@@ -324,6 +324,16 @@ const ASYNC_RPC = {
   // and the result recorded. A failure leaves a visible error. Our system never moves money in MT5: deposits, withdrawals,
   // transfers, bonuses and partner payouts are done in MT5 Manager and only matched here (decidePayment / decideBonus).
   async mt5CreateAccount(u, id) { const r = store.transaction(() => crm.mt5AccountCreate(u, id)); return mt5Run(r.op, r.account, "account", u); },
+  // Operations/admin: change a client's MT5 password in MT5 (change, then confirm with MT5, then record). Never stored unless shown to the client once.
+  async mt5ChangePassword(u, id, password, o = {}) {
+    const prep = store.transaction(() => crm.staffMt5PasswordPrepare(u, id, password));
+    if (mt5.cfg().mode !== "api" || !mt5.configured()) throw new CrmError("The MT5 Web API is off (MT5_MODE=manual): change it in MT5 Manager, then use Record only.", 409);
+    let r;
+    try { const out = await mt5.changePassword(prep.login, String(password), "main"); r = { ok: true, verified: out.verified }; console.log(`MT5 password changed by ${u.username || u.id} for ${prep.login} (${out.command}${out.verified ? ", confirmed" : ""})`); }
+    catch (e) { r = { ok: false, error: e.message }; console.error(`✖ MT5 password change by ${u.username || u.id} for ${prep.login} failed: ${e.message}`); }
+    mt5LogFlush(u);
+    return store.transaction(() => crm.staffMt5PasswordDone(u, id, r, password, { show_client: !!o.show_client }));
+  },
   async mt5Leverage(u, id, lev) { const r = store.transaction(() => crm.mt5Leverage(u, id, lev)); return mt5Run(r.op, r.account, "account", u); },
   async mt5Check(u, id) { const op = store.transaction(() => crm.mt5OpToCheck(u, id)); return mt5Run(op, null, "account", u); },
   // Operations: read MT5 now instead of waiting for the timer
