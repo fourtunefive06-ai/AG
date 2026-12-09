@@ -58,6 +58,8 @@ function startMock(o = {}) {
       return { body: ok(S.deals.filter(d => ls.has(String(d.Login)) && d.Time >= from && d.Time <= to)) };
     }
     if (path === "/api/position/get_batch") { const ls = new Set(selLogins(qs)); return { body: ok(S.positions.filter(p => ls.has(String(p.Login)))) }; }
+    if (path === "/api/group/total") return { body: ok({ total: cfg.groups.length }) };
+    if (path === "/api/group/next") { const g = cfg.groups[Number(qs.get("index"))]; return g ? { body: ok({ Group: g, Currency: /cent|usc/i.test(g) ? "USC" : "USD", CurrencyDigits: 2, Company: "Absel Markets", MarginCall: 100, MarginStopOut: 50 }) } : err("13 Not found"); }
     if (path === "/api/group/get") { const g = qs.get("group"); return cfg.groups.includes(g) ? { body: ok({ Group: g, Currency: "USD", Leverage: 100 }) } : err("13 Not found"); }
     if (path === "/api/user/add" && method === "POST") {
       if (!body || !cfg.groups.includes(body.Group)) return err("3 Invalid parameters (unknown group)");
