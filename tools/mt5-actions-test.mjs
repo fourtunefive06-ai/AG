@@ -48,7 +48,7 @@ try {
 
   /* ---------- B1 account creation: off by default ---------- */
   const req0 = crm.portalRequestAccount(C, { type: "ecn", leverage: 100 });
-  assert.throws(() => crm.mt5AccountCreate(OPS, req0.id), /switched off/); passed++;
+  assert.throws(() => crm.mt5AccountCreate(OPS, req0.id, { confirm_duplicate: true }), /switched off/); passed++;
   crm.openAccount(OPS, req0.id, { login: "7000500", server: "Live" });
   ok(store.get("accounts", req0.id).status === "open" && !mock.state.calls.some(c => c.path === "/api/user/add"), "off: recorded by hand, nothing created in MT5");
   crm.saveSettings(ADMIN, { mt5: { account_creation_enabled: true } });
@@ -56,7 +56,7 @@ try {
 
   const req = crm.portalRequestAccount(C, { type: "ecn", leverage: 200 });
   assert.throws(() => crm.mt5AccountCreate(MGR, req.id), /operations or an admin/); passed++;
-  const prep = crm.mt5AccountCreate(OPS, req.id);
+  const prep = crm.mt5AccountCreate(OPS, req.id, { confirm_duplicate: true });
   ok(store.get("accounts", req.id).status === "creating" && store.get("accounts", req.id).approved_by === OPS.id && store.get("accounts", req.id).approved_at, "Approve locks the request as creating, with who and when");
   assert.throws(() => crm.mt5AccountCreate(OPS2, req.id), /already being opened/); passed++;
   assert.throws(() => crm.openAccount(OPS2, req.id, { login: "7000999" }), /already handled/); passed++;
@@ -80,16 +80,16 @@ try {
   // no group for the type → clear error; MT5 refuses → back to waiting with the error; the manual form still works
   crm.saveSettings(ADMIN, { portal: { account_types: crm.getSettings().portal.account_types.map(t => t.id === "stp" ? Object.assign({}, t, { mt5_group: "" }) : t) } });
   const reqStp = crm.portalRequestAccount(C, { type: "stp", leverage: 100 });
-  assert.throws(() => crm.mt5AccountCreate(OPS, reqStp.id), /Set the MT5 group for STP in settings/); passed++;
+  assert.throws(() => crm.mt5AccountCreate(OPS, reqStp.id, { confirm_duplicate: true }), /Set the MT5 group for STP in settings/); passed++;
   crm.saveSettings(ADMIN, { portal: { account_types: crm.getSettings().portal.account_types.map(t => t.id === "stp" ? Object.assign({}, t, { mt5_group: "real\\nope" }) : t) } });
-  await execute(ctx, crm.mt5AccountCreate(OPS, reqStp.id).op);
+  await execute(ctx, crm.mt5AccountCreate(OPS, reqStp.id, { confirm_duplicate: true }).op);
   const aStp = store.get("accounts", reqStp.id);
   ok(aStp.status === "requested" && /group “real\\nope” not found/.test(aStp.mt5_error) && aStp.mt5_error_at, "MT5 failure → back to waiting with a readable error and its time");
   crm.openAccount(OPS, reqStp.id, { login: "7000600" }); ok(store.get("accounts", reqStp.id).status === "open", "Record manually still works");
   // timeout after MT5 created it: not retried blindly; found by its Comment and linked once
   await set({ fail: { path: "/api/user/add", mode: "timeout", times: 1 } });
   const reqT = crm.portalRequestAccount(C, { type: "ecn", leverage: 100 }), usersBefore = mock.state.users.size;
-  const rT = await execute(ctx, crm.mt5AccountCreate(OPS, reqT.id).op);
+  const rT = await execute(ctx, crm.mt5AccountCreate(OPS, reqT.id, { confirm_duplicate: true }).op);
   const aT = store.get("accounts", reqT.id);
   ok(rT.ok && aT.status === "open" && aT.mt5_created.found_existing && mock.state.users.size === usersBefore + 1 && mock.state.users.get(aT.login).Comment === "ABSEL " + reqT.id, "timeout → found by Comment → linked once, no duplicate");
   ok(aT.pw_once, "the password generated for it still reaches the client once");
@@ -106,11 +106,11 @@ try {
   const three = client("Chidi", "chidi@example.com", "8077777777");
   const rK = crm.portalRequestAccount(three.C, { type: "ecn", leverage: 100 });
   const cx = store.get("clients", three.C.id); cx.kyc = Object.assign({}, cx.kyc, { status: "resubmit" }); store.put("clients", cx);
-  assert.throws(() => crm.mt5AccountCreate(OPS, rK.id), /KYC is no longer approved/); passed++;
+  assert.throws(() => crm.mt5AccountCreate(OPS, rK.id, { confirm_duplicate: true }), /KYC is no longer approved/); passed++;
   ok(store.get("accounts", rK.id).status === "requested", "KYC refusal leaves the request untouched");
   cx.kyc.status = "approved"; store.put("clients", cx);
   const keepTo = process.env.MT5_LOGIN_TO, aR = alerts.length; process.env.MT5_LOGIN_TO = String(mock.state.next - 1); mock.state.ignoreLogin = true; // a server that ignores our login and uses its own series
-  await execute(ctx, crm.mt5AccountCreate(OPS, rK.id).op); process.env.MT5_LOGIN_TO = keepTo; mock.state.ignoreLogin = false;
+  await execute(ctx, crm.mt5AccountCreate(OPS, rK.id, { confirm_duplicate: true }).op); process.env.MT5_LOGIN_TO = keepTo; mock.state.ignoreLogin = false;
   const aK = store.get("accounts", rK.id);
   ok(aK.status === "requested" && !aK.login && /OUTSIDE the Absel Global range/.test(aK.mt5_error) && alerts.length > aR, "a login outside our range is not linked, and it's alerted");
   // our system picks the login: inside the range, unique, whatever MT5's own series would have given
@@ -118,21 +118,21 @@ try {
   for (const [l, mu2] of mock.state.users) if (mu2.Comment === "ABSEL " + rK.id) mock.state.users.delete(l); // that one was only outside the shrunken range
   const keepNext = mock.state.next; mock.state.next = 11114535; // MT5's own series is far outside our range
   const takenInMt5 = nextOf(); mock.state.users.set(String(takenInMt5), { Login: takenInMt5, Group: G, Comment: "not ours" }); // made in MT5 Manager, unknown to the CRM
-  await execute(ctx, crm.mt5AccountCreate(OPS, rK.id).op);
+  await execute(ctx, crm.mt5AccountCreate(OPS, rK.id, { confirm_duplicate: true }).op);
   const aPick = store.get("accounts", rK.id);
   ok(aPick.status === "open" && mt5.inRange(aPick.login) && Number(aPick.login) === takenInMt5 + 1 && mock.state.next === 11114535, "the login is chosen inside the range, and one already in MT5 is skipped");
   // another account takes the login between our check and the create: MT5 says 3004 and the next one is used
   const rRace = crm.portalRequestAccount(three.C, { type: "ecn", leverage: 100 }), raced = nextOf(); mock.state.users.set(String(raced), { Login: raced, Group: G, Comment: "not ours" });
   const free13 = Object.assign(Object.create(mt5), { getUser: async l => { if (Number(l) === raced) throw Object.assign(new Error("13 Not found"), { retcode: 13 }); return mt5.getUser(l); } });
-  await execute({ mt5: free13, crm, store }, crm.mt5AccountCreate(OPS, rRace.id).op);
+  await execute({ mt5: free13, crm, store }, crm.mt5AccountCreate(OPS, rRace.id, { confirm_duplicate: true }).op);
   ok(store.get("accounts", rRace.id).status === "open" && Number(store.get("accounts", rRace.id).login) === raced + 1, "a login taken at the last moment (3004): the next one is used");
   // the range is full or MT5 can't be read: refused before anything is created
   const rFull = crm.portalRequestAccount(three.C, { type: "ecn", leverage: 100 }), keepFrom = process.env.MT5_LOGIN_FROM, sizeFull = mock.state.users.size, lastUsed = nextOf() - 1;
   process.env.MT5_LOGIN_FROM = String(lastUsed); process.env.MT5_LOGIN_TO = String(lastUsed);
-  await execute(ctx, crm.mt5AccountCreate(OPS, rFull.id).op); process.env.MT5_LOGIN_FROM = keepFrom; process.env.MT5_LOGIN_TO = keepTo;
+  await execute(ctx, crm.mt5AccountCreate(OPS, rFull.id, { confirm_duplicate: true }).op); process.env.MT5_LOGIN_FROM = keepFrom; process.env.MT5_LOGIN_TO = keepTo;
   ok(store.get("accounts", rFull.id).status === "requested" && /is taken\. No account was created/.test(store.get("accounts", rFull.id).mt5_error) && mock.state.users.size === sizeFull, "range full: refused, nothing created");
   const denied = Object.assign(Object.create(mt5), { getUser: async () => { throw Object.assign(new Error("MT5 read user: 8 Access denied"), { retcode: 8 }); } });
-  await execute({ mt5: denied, crm, store }, crm.mt5AccountCreate(OPS, rFull.id).op);
+  await execute({ mt5: denied, crm, store }, crm.mt5AccountCreate(OPS, rFull.id, { confirm_duplicate: true }).op);
   ok(store.get("accounts", rFull.id).status === "requested" && mock.state.users.size === sizeFull, "can't confirm a login is free: nothing created");
   mock.state.next = keepNext;
   // leverage: only the type's list; changed in MT5 with an audit entry
@@ -246,7 +246,7 @@ try {
 
   /* ---------- B5 company-funded $100: BONUS <id> credited by Absel Markets in MT5 Manager ---------- */
   const two = client("Brian", "brian@example.com", "8099999999");
-  const rb = crm.portalRequestAccount(two.C, { type: "ecn", leverage: 100 }); await execute(ctx, crm.mt5AccountCreate(OPS, rb.id).op);
+  const rb = crm.portalRequestAccount(two.C, { type: "ecn", leverage: 100 }); await execute(ctx, crm.mt5AccountCreate(OPS, rb.id, { confirm_duplicate: true }).op);
   const bl = store.get("accounts", rb.id).login;
   const b = crm.requestBonus(MGR, two.lead, { terms_accepted: true, account_id: bl, approve: true });
   ok(b.status === "requested", "api mode: a manager's request waits for the MT5 credit");

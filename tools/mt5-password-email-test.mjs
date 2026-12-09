@@ -53,7 +53,7 @@ try {
       const mk = n => { const reg = crm.portalRegister({ first_name: "Client" + n, last_name: "Test", email: `pw${n}@example.com`, dial_code: "+234", phone: "80200000" + n, country: "Nigeria", password: "Client-pass-2026", terms: true }); crm.portalVerifyEmail(reg.verify_token);
         const x = store.get("clients", reg.client.id); x.kyc = Object.assign({}, x.kyc, { status: "approved" }); store.put("clients", x); return x.id; };
       const now = new Date().toISOString(), req = (id, cid) => store.put("accounts", { id, client_id: cid, kind: "live", type: "ecn", type_name: "ECN", status: "requested", leverage: 100, currency: "USD", created_at: now });
-      req("R1", mk(1)); req("R2", mk(2)); req("R3", mk(3));
+      req("R1", mk(1)); req("R2", mk(2)); req("R3", mk(3)); req("R4", mk(4)); req("R5", mk(5)); req("R6", mk(6));
     });
     if (store.close) store.close();
   }
@@ -70,11 +70,16 @@ try {
   };
   const ops = await staff("fatima"), admin = await staff("boss");
 
-  // 1. operations opens an account by hand with the password from MT5 Manager
-  let r = await ops("openAccount", "R1", { login: "7000101", password: "Manual-Pass1" });
+  // 1. operations opens an account by hand with the password from MT5 Manager; MT5 checks it first
+  const set = body => fetch(mock.url + "/_set", { method: "POST", body: JSON.stringify(body) }).then(r => r.json());
+  const m3 = await mt5.createUser({ login: 7050003, group: G, name: "Manual three", leverage: 100, passMain: "Manual-Pass3", passInvestor: "Invest-Pass3" });
+  const m1 = await mt5.createUser({ login: 7050001, group: G, name: "Manual one", leverage: 100, passMain: "Manual-Pass1", passInvestor: "Invest-Pass1" });
+  let r = await ops("openAccount", "R1", { login: String(m1.login), password: "manual-pass1" });
+  ok(r.status === 422 && /isn't the main password/.test(r.body.error) && !mails.some(x => /pw1@example/.test(x)), "a mistyped password (wrong capital) is refused before anything is emailed");
+  r = await ops("openAccount", "R1", { login: String(m1.login), password: "Manual-Pass1" });
   ok(r.status === 200 && !("pw_mail" in r.r), "account opened; the answer never carries the password");
   let mail = await waitMail(/pw1@example\.com/);
-  ok(mail && /MT5 login: 7000101/.test(mail) && /MT5 password: Manual-Pass1/.test(mail), "the account-opened email has login, server and the MT5 password");
+  ok(mail && new RegExp("MT5 login: " + m1.login).test(mail) && /MT5 password: Manual-Pass1/.test(mail), "the account-opened email has login, server and the MT5 password");
   ok(mail && /You can also see your password once in the client area/.test(mail), "…and says it can also be seen once in the client area");
   // 2. automatic creation in MT5: the generated password goes in the email
   const s0 = (await admin("getSettings")).r;
@@ -83,24 +88,41 @@ try {
   ok(r.status === 200 && r.r.ok, "account created in MT5 automatically");
   mail = await waitMail(/pw2@example\.com/);
   const gen = mail && (mail.match(/MT5 password: (\S+)/) || [])[1];
+  ok(r.r.account.pw_verified === true, "the first password is checked in MT5 right after creating the account");
   ok(gen && gen.length >= 8 && mock.state.pw.get(String(r.r.account.login)) && mock.state.pw.get(String(r.r.account.login)).main === gen, "the email has the generated password, the same one MT5 has");
+  // 2b. MT5 didn't take the password given with the new account: found by the check, set again, and the email has the working one
+  await set({ ignoreAddPw: true });
+  r = await ops("mt5CreateAccount", "R4");
+  ok(r.status === 200 && r.r.ok && r.r.account.pw_verified === true && r.r.account.pw_fixed === true, "MT5 ignored the first password: the check catches it and it is set again (verified)");
+  mail = await waitMail(/pw4@example\.com/);
+  const gen4 = mail && (mail.match(/MT5 password: (\S+)/) || [])[1];
+  ok(gen4 && mock.state.pw.get(String(r.r.account.login)).main === gen4, "…so the emailed password is the one MT5 really has");
+  // 2c. and if MT5 also refuses the password command: no password is emailed, operations is told
+  await set({ noPwRight: true });
+  r = await ops("mt5CreateAccount", "R5");
+  ok(r.status === 200 && r.r.ok && r.r.account.pw_verified === false && !r.r.account.has_password, "if it can't be fixed, the account is open but no password is given");
+  mail = await waitMail(/pw5@example\.com/);
+  ok(mail && !/MT5 password: /.test(mail), "…and the email doesn't contain a wrong password");
+  await set({ ignoreAddPw: false, noPwRight: false });
+  r = await ops("mt5CreateAccount", "R6");
+  ok(r.r.account.pw_verified === true && !r.r.account.pw_fixed, "normally the first password is simply confirmed in MT5");
   // 3. switched off: no password in the email
   r = await admin("saveSettings", { portal: { email_mt5_password: false } });
   ok(r.status === 200, "an admin switches it off");
-  await ops("openAccount", "R3", { login: "7000103", password: "Manual-Pass3" });
+  await ops("openAccount", "R3", { login: String(m3.login), password: "Manual-Pass3" });
   mail = await waitMail(/pw3@example\.com/);
-  ok(mail && /MT5 login: 7000103/.test(mail) && !/Manual-Pass3/.test(mail) && !/MT5 password:/.test(mail), "switched off: the email has the login but no password");
+  ok(mail && new RegExp("MT5 login: " + m3.login).test(mail) && !/Manual-Pass3/.test(mail) && !/MT5 password:/.test(mail), "switched off: the email has the login but no password");
   srv.kill(); srv = null; await new Promise(r => setTimeout(r, 300));
   const { openStore } = require("../lib/store-sqlite.js"), st = openStore(DB, path.join(ROOT, "db", "schema.sql"));
   const msgs = st.all("messages"), accs = st.all("accounts"), acts = JSON.stringify(st.all("activities"));
   ok(!JSON.stringify(msgs).includes("Manual-Pass1") && !JSON.stringify(msgs).includes(gen) && msgs.some(m => /MT5 password: •+ \(hidden in the log\)/.test(m.body)), "the message log only has •••••••• — never the password");
   ok(!acts.includes("Manual-Pass1") && !acts.includes(gen), "nor the timeline");
   ok(accs.every(a => !a.pw_mail), "the copy kept for the email is deleted once it's sent");
-  ok(accs.find(a => a.id === "R1").pw_once === "Manual-Pass1", "the client area can still show it once");
+  ok(accs.find(a => a.id === "R1").pw_once === "Manual-Pass1" && accs.find(a => a.id === "R1").pw_verified === true, "the client area can still show it once (checked in MT5)");
   ok(!log.includes("Manual-Pass1") && !log.includes(gen), "the server log never has it");
   if (st.close) st.close();
 } finally {
   if (srv) srv.kill();
   smtp.close(); await mock.close(); fs.rmSync(tmp, { recursive: true, force: true });
 }
-console.log(`✔ MT5 password email: ${passed} checks passed (manual and automatic accounts, only put in at sending, not in the message log, timeline or server log, deleted after sending, switch off)`);
+console.log(`✔ MT5 password email: ${passed} checks passed (first password checked in MT5 and set again if MT5 ignored it, typed password checked before opening, manual and automatic accounts, only put in at sending, not in the message log, timeline or server log, deleted after sending, switch off)`);
