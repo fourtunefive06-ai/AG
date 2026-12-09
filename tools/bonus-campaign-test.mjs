@@ -110,6 +110,14 @@ try {
   const nUnf = t0.by_activity.find(x => x.k === "unfunded").n;
   ok(nUnf > 0 && JSON.stringify(t0.by_activity) === JSON.stringify(t1.by_activity) && JSON.stringify(t0.by_activity) === JSON.stringify(t2.by_activity) && JSON.stringify(t0.by_activity) === JSON.stringify(t3.by_activity), "Trading accounts: every tab shows its real count whichever tab is open");
   ok(t1.rows.length === nUnf && t2.rows.length === 0 && t0.all_count === t0.rows.length && t0.with_credit === t2.with_credit, "…and the list under each tab matches its count");
+  // balance added straight in MT5 Manager (no deposit request here) makes the account funded; credit and company bonus don't
+  ok(t0.rows.every(a => a.activity === "unfunded"), "accounts with only bonus credit are still unfunded");
+  await fetch(mock.url + "/_set", { method: "POST", body: JSON.stringify({ manager: [{ login: logins[0], amount: 250, comment: "Deposit by bank" }, { login: logins[1], amount: 100, comment: "BONUS B123" }] }) });
+  await admin("mt5SyncNow");
+  const t4 = (await ops("listTradingAccounts", {})).r, a0 = t4.rows.find(a => a.login === logins[0]), a1 = t4.rows.find(a => a.login === logins[1]);
+  ok(a0.activity === "not_trading" && a0.unrecorded && a0.mt5_in === 250, "$250 added in MT5 Manager: the account counts as funded, flagged “deposit not recorded”");
+  ok(t4.unrecorded >= 1 && (await ops("listTradingAccounts", { unrecorded: true })).r.rows.some(a => a.login === logins[0]), "…and the “Deposit not recorded” filter lists it");
+  ok(a1.mt5_in === 0 && !a1.unrecorded, "a company BONUS balance deal isn't counted as the client's deposit (the balance still shows)");
   srv.kill(); srv = null; await new Promise(r => setTimeout(r, 300));
   const { openStore } = require("../lib/store-sqlite.js"), st = openStore(DB, path.join(ROOT, "db", "schema.sql"));
   ok(st.all("messages").filter(m => /joining bonus is on account/.test(m.subject || "")).length === 3, "each client is emailed when the bonus is credited");
