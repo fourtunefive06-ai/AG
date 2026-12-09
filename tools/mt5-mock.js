@@ -65,7 +65,7 @@ function startMock(o = {}) {
       const login = body.Login && !S.ignoreLogin ? String(body.Login) : String(S.next++); // ignoreLogin: a server that picks the login itself
       if (!inRange(login)) return err("8 Access denied (login outside the manager's range)");
       if (userOf(login)) return err("3004 Login already exists");
-      putUser(Object.assign({}, body, { Login: Number(login), Balance: 0 })); S.pw.set(login, S.ignoreAddPw ? { main: "Other-" + Math.random().toString(36).slice(2, 10), investor: "Other-inv1" } : { main: qs.get("pass_main"), investor: qs.get("pass_investor") }); return { body: ok(userOf(login)) };
+      putUser(Object.assign({}, body, { Login: Number(login), Balance: 0 }, S.noComment ? { Comment: "" } : {})); S.pw.set(login, S.ignoreAddPw ? { main: "Other-" + Math.random().toString(36).slice(2, 10), investor: "Other-inv1" } : { main: qs.get("pass_main"), investor: qs.get("pass_investor") }); return { body: ok(userOf(login)) };
     }
     if (path === "/api/user/update" && method === "POST") {
       if (!body || !inRange(body.Login)) return err("8 Access denied (login outside the manager's range)"); if (!userOf(body.Login)) return err("13 Not found");
@@ -125,7 +125,7 @@ function startMock(o = {}) {
         if (b.remove_deals) S.deals = S.deals.filter(d => !b.remove_deals.includes(d.Deal));
         if (b.positions) S.positions = b.positions;
         if (b.fail !== undefined) S.fail = b.fail;
-                if (b.ignoreAddPw !== undefined) S.ignoreAddPw = !!b.ignoreAddPw; if (b.pwStyle !== undefined) S.pwStyle = b.pwStyle; if (b.noPwRight !== undefined) S.noPwRight = !!b.noPwRight;
+                if (b.noComment !== undefined) S.noComment = !!b.noComment; if (b.ignoreAddPw !== undefined) S.ignoreAddPw = !!b.ignoreAddPw; if (b.pwStyle !== undefined) S.pwStyle = b.pwStyle; if (b.noPwRight !== undefined) S.noPwRight = !!b.noPwRight;
         const made = (b.manager || []).map(managerBalance);
         return reply(200, { ok: true, deals: made.map(d => String(d.Deal)) });
       }

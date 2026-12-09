@@ -323,7 +323,22 @@ const ASYNC_RPC = {
   // MT5 account actions (api mode with MT5 account creation switched on): the core prepares the action, here it is sent to MT5
   // and the result recorded. A failure leaves a visible error. Our system never moves money in MT5: deposits, withdrawals,
   // transfers, bonuses and partner payouts are done in MT5 Manager and only matched here (decidePayment / decideBonus).
-  async mt5CreateAccount(u, id) { const r = store.transaction(() => crm.mt5AccountCreate(u, id)); return mt5Run(r.op, r.account, "account", u); },
+  async mt5CreateAccount(u, id, o) { const r = store.transaction(() => crm.mt5AccountCreate(u, id, o)); return mt5Run(r.op, r.account, "account", u); },
+  // Keep an MT5 login (e.g. a duplicate) as a spare for the next client: MT5 must show it empty; it is then locked with
+  // passwords nobody knows and renamed "Spare login" until the next live account approval reuses it.
+  listSpareLogins: u => crm.listSpareLogins(u),
+  mt5SpareRemove: (u, login) => store.transaction(() => crm.mt5SpareRemove(u, login)),
+  async mt5ReleaseLogin(u, d) {
+    const p = store.transaction(() => crm.mt5SparePrepare(u, d));
+    const chk = await mt5.emptyCheck(p.login);
+    if (!chk.empty) throw new CrmError(`MT5 account ${p.login} isn't empty (${chk.problems.join(", ")}). Empty it in MT5 Manager first; nothing was changed.`);
+    const rnd = () => mt5Actions.strongPassword(12);
+    await mt5.changePassword(p.login, rnd(), "main"); await mt5.changePassword(p.login, rnd(), "investor");
+    await mt5.updateUser(p.login, { name: "Spare login", email: "", phone: "", comment: "ABSEL SPARE" });
+    const usr = await mt5.getUser(p.login).catch(() => ({}));
+    const z = store.transaction(() => crm.mt5SpareDone(u, p, { group: usr.group }));
+    mt5LogFlush(u); return z;
+  },
   // Operations/admin: change a client's MT5 password in MT5 (change, then confirm with MT5, then record). Never stored unless shown to the client once.
   async mt5ChangePassword(u, id, password, o = {}) {
     const prep = store.transaction(() => crm.staffMt5PasswordPrepare(u, id, password));
