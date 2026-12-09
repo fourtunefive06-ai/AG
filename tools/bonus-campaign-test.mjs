@@ -105,6 +105,11 @@ try {
   r = await admin("mt5SyncNow");
   r = await ops("listTradingAccounts", { credit: true });
   ok(r.r.with_credit === 3 && r.r.rows.length === 3 && r.r.rows.every(a => a.credit === 100) && r.r.totals.credit === 300, "after the MT5 sync, Trading accounts shows each account's credit, which clients have it and the total");
+  // tab counts are the same whichever tab is open (they used to be 0 except on the open tab)
+  const t0 = (await ops("listTradingAccounts", {})).r, t1 = (await ops("listTradingAccounts", { activity: "unfunded" })).r, t2 = (await ops("listTradingAccounts", { activity: "active" })).r, t3 = (await ops("listTradingAccounts", { credit: true })).r;
+  const nUnf = t0.by_activity.find(x => x.k === "unfunded").n;
+  ok(nUnf > 0 && JSON.stringify(t0.by_activity) === JSON.stringify(t1.by_activity) && JSON.stringify(t0.by_activity) === JSON.stringify(t2.by_activity) && JSON.stringify(t0.by_activity) === JSON.stringify(t3.by_activity), "Trading accounts: every tab shows its real count whichever tab is open");
+  ok(t1.rows.length === nUnf && t2.rows.length === 0 && t0.all_count === t0.rows.length && t0.with_credit === t2.with_credit, "…and the list under each tab matches its count");
   srv.kill(); srv = null; await new Promise(r => setTimeout(r, 300));
   const { openStore } = require("../lib/store-sqlite.js"), st = openStore(DB, path.join(ROOT, "db", "schema.sql"));
   ok(st.all("messages").filter(m => /joining bonus is on account/.test(m.subject || "")).length === 3, "each client is emailed when the bonus is credited");
