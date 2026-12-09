@@ -32,6 +32,22 @@
       const r = await API.call("mt5GroupCheck");
       box.innerHTML = r.groups.length ? "<b>Groups in MT5:</b> " + r.groups.map(g => `<span class="mono">${esc(g.group)}</span> <span style="color:${g.exists ? "var(--up)" : "var(--down)"}">${g.exists ? "✓ exists" : "✕ " + esc(g.error || "not found")}</span>`).join(" · ") : "No MT5 groups set yet: add them per account type below.";
     } catch (e) { box.textContent = "Couldn't check the groups: " + e.message; }
+    // every group the MT5 manager can see (read only), e.g. to find a cent group for a new account type
+    const btn = document.createElement("button"); btn.className = "c-btn sm"; btn.id = "mt5AllGroups"; btn.textContent = "List all MT5 groups"; btn.style.marginTop = "6px"; card.appendChild(btn);
+    const out = document.createElement("div"); card.appendChild(out);
+    btn.addEventListener("click", async () => {
+      btn.disabled = true; btn.textContent = "Reading the groups from MT5…";
+      try {
+        const r = await API.call("mt5ListGroups");
+        out.innerHTML = `<p class="muted" style="font-size:12.5px;margin:8px 0">${r.groups.length} group${r.groups.length === 1 ? "" : "s"} visible to the MT5 manager (read ${fDT(r.at)}). “Our accounts” = logins in Absel Global's range.</p>
+          <div class="c-tbox"><div class="c-scroll"><table class="c-table" id="mt5GroupsTable" style="min-width:860px"><thead><tr><th>Group</th><th>Currency</th><th>Type</th><th class="r">Our accounts</th><th class="r">Other accounts</th><th class="r">Margin call / stop out</th><th>Used for</th></tr></thead><tbody>
+          ${r.groups.map(g => `<tr><td class="mono"><b>${esc(g.group)}</b>${g.company ? `<small>${esc(g.company)}</small>` : ""}</td><td class="mono">${esc(g.currency || "—")}</td>
+            <td>${g.cent ? '<span class="c-tag warn">cent</span>' : ""}${/demo/i.test(g.group) ? ' <span class="c-tag">demo</span>' : ""}</td><td class="num">${g.accounts_ours == null ? "—" : num(g.accounts_ours)}</td><td class="num">${g.accounts_other == null ? "—" : num(g.accounts_other)}</td>
+            <td class="num">${g.margin_call == null ? "—" : g.margin_call + "% / " + g.stop_out + "%"}</td><td>${g.used_by ? esc(g.used_by) : '<span class="muted">not used</span>'}</td></tr>`).join("")}</tbody></table></div></div>`;
+        btn.textContent = "Read again";
+      } catch (e) { out.innerHTML = `<p class="muted" style="font-size:12.5px">${esc(e.message)}</p>`; btn.textContent = "List all MT5 groups"; }
+      btn.disabled = false;
+    });
   };
   C.wireMt5Card = (page, after) => {
     const b = $("#mt5Sync", page); if (!b) return;

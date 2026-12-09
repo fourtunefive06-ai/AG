@@ -396,6 +396,16 @@ const ASYNC_RPC = {
     for (const g of st.groups) { try { await mt5.getGroup(g.group); groups.push(Object.assign({}, g, { exists: true })); } catch (e) { groups.push(Object.assign({}, g, { exists: false, error: /13 |not found/i.test(e.message) ? "Not found in MT5" : e.message })); } }
     mt5LogFlush(u); mt5GroupCache = { ms: Date.now(), at: new Date().toISOString(), groups }; return mt5GroupCache;
   },
+  // Every MT5 group this manager can see, with how many accounts each has (in our login range and outside it). Read only.
+  async mt5ListGroups(u) {
+    const st = crm.mt5Status(u); if (!["admin", "operations"].includes(u.role)) throw new CrmError("Only operations or an admin can do this.", 403);
+    if (mt5.cfg().mode !== "api" || !mt5.configured()) throw new CrmError("MT5 isn't connected.");
+    const used = new Map(st.groups.map(g => [g.group, g]));
+    let r; try { r = await mt5.listGroups(); } catch (e) { mt5LogFlush(u); throw new CrmError("MT5 didn't list the groups: " + e.message); }
+    for (const g of r.groups) { try { const l = await mt5.listLogins(g.group); g.accounts_ours = l.logins.length; g.accounts_other = l.outside.length; } catch (e) { g.accounts_error = e.message; }
+      g.cent = /USC|cent/i.test(g.currency) || /cent|\bc\b|_c$|usc/i.test(g.group); const z = st.groups.filter(y => y.group === g.group); g.used_by = z.map(y => y.type + " (" + y.kind + ")").join(", "); }
+    mt5LogFlush(u); return { at: new Date().toISOString(), total: r.total, groups: r.groups };
+  },
   async mt5SyncNow(u) {
     crm.mt5Status(u); if (!["admin", "operations"].includes(u.role)) throw new CrmError("Only operations can do this.", 403);
     if (mt5.cfg().mode !== "api") throw new CrmError("MT5 is in manual mode (MT5_MODE=manual in .env).");
