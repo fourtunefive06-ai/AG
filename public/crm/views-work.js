@@ -309,7 +309,7 @@
       page.innerHTML = `
         <div class="c-filters">
           <input class="c-in grow" type="search" id="fQ" value="${esc(p.q || "")}" placeholder="Search name, phone, email, reference, city">
-          ${sel("stage", [["open", "All open stages"], ["", "All stages"]].concat(m.stages.map(s => [s.id, s.label])), p.stage, 'id="fStage" aria-label="Stage"')}
+          ${sel("stage", [["open", "All open stages"], ["", "All stages (without Not interested)"], ["ni", "🚫 Not interested" + (res.ni_count ? " (" + res.ni_count + ")" : "")]].concat(m.stages.map(s => [s.id, s.label])), p.stage, 'id="fStage" aria-label="Stage"')}
           ${seesAll() ? sel("owner", owners, p.owner || "", 'id="fOwner" aria-label="Owner"') : ""}
           ${sel("temperature", [["", "Any temperature"], ["hot", "Hot"], ["warm", "Warm"], ["cold", "Cold"]], p.temperature || "", 'id="fTemp" aria-label="Temperature"')}
           ${sel("country", [["", "All countries"]].concat(m.countries), p.country || "", 'id="fCountry" aria-label="Country"')}
@@ -331,7 +331,7 @@
           <td><span class="mono">${fDate(x.created_at)}</span><small>${fTime(x.created_at)}</small></td>
           <td><b>${esc(x.first_name)} ${esc(x.last_name)}</b>${x.duplicate_of ? '<span class="c-tag" title="Same email or phone as an earlier lead">REPEAT</span>' : ""}${x.dnc ? '<span class="c-tag">DNC</span>' : ""}${x.sample ? '<span class="c-tag info">SAMPLE</span>' : ""}<small class="mono">${esc(x.reference)}</small></td>
           <td class="mono" style="white-space:nowrap">${esc(x.dial_code)} ${esc(x.phone)}<small>${esc(x.email)}</small></td>
-          <td>${esc(x.country)}<small>${esc(x.city || "")}</small></td><td>${esc(x.interest || "")}</td><td>${stagePill(x.stage)}<small>${x.attempts ? x.attempts + " attempt" + (x.attempts > 1 ? "s" : "") : "Not called"}${x.lifecycle && !["lead_new", "lead_working", "closed"].includes(x.lifecycle) ? " · " + esc((meta().lifecycle.find(z => z.id === x.lifecycle) || {}).label || "") : ""}</small></td>
+          <td>${esc(x.country)}<small>${esc(x.city || "")}</small></td><td>${esc(x.interest || "")}</td><td>${stagePill(x.stage)}${x.ni ? '<small style="color:var(--down)">🚫 Not interested</small>' : ""}<small>${x.attempts ? x.attempts + " attempt" + (x.attempts > 1 ? "s" : "") : "Not called"}${x.lifecycle && !["lead_new", "lead_working", "closed"].includes(x.lifecycle) ? " · " + esc((meta().lifecycle.find(z => z.id === x.lifecycle) || {}).label || "") : ""}</small></td>
           <td>${tempTag(x.temperature, x.score)}</td><td>${esc(x.owner_name)}</td><td class="mono" style="font-size:12px">${esc(x.utm_source)}<small>${esc(x.utm_campaign || "")}</small></td>
           <td>${x.next_follow_up_at ? `<span class="${Date.parse(x.next_follow_up_at) < Date.now() ? "c-wait late" : ""}">${ago(x.next_follow_up_at)}</span>` : '<span class="muted">—</span>'}</td><td>${ago(x.last_activity_at)}</td></tr>`).join("")}</tbody></table></div>
         ${res.rows.length ? "" : `<div class="c-empty"><b>No leads match</b>Try clearing filters or choose “All stages”.</div>`}
@@ -497,7 +497,9 @@
             <p class="muted mono" style="margin-top:4px">${esc(l.reference)} · received ${fDT(l.created_at)} · ${esc(l.form)} form · ${esc(C.stage(l.stage).label)} for ${esc(d.stage_days)} d</p></div><span class="sp"></span>
             <div style="text-align:right">${tempTag(l.temperature, l.score)}<div class="muted" style="font-size:12px;margin-top:4px">Owner: <b style="color:var(--fg)">${esc(d.owner ? d.owner.name : "Unassigned")}</b></div></div></div>
           <div class="c-stepper" role="group" aria-label="Stage">${flow.map((s, i) => `<button data-stage="${s.id}" class="${s.id === l.stage ? "cur" : curIdx > i || l.stage === "funded" ? "done" : ""}" style="--c:var(--s-${s.id})" ${work ? "" : "disabled"}>${esc(s.label)}</button>`).join("")}<button data-stage="lost" class="${l.stage === "lost" ? "cur" : ""}" style="--c:var(--s-lost);margin-left:8px;border-radius:999px" ${work ? "" : "disabled"}>Lost</button><button data-stage="invalid" class="${l.stage === "invalid" ? "cur" : ""}" style="--c:var(--s-invalid);border-radius:999px" ${work ? "" : "disabled"}>Invalid</button></div>
-          ${l.stage === "lost" ? `<p class="muted">Lost reason: <b style="color:var(--fg)">${esc(l.lost_reason)}</b></p>` : ""}
+          ${l.ni ? `<div class="c-banner" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span>🚫 <b>Not interested</b> since ${fDate(l.ni.at)}. This lead is out of the follow-up lists and work queue. If ${esc(l.first_name)} writes, calls or registers again, it comes back to ${esc(d.owner ? d.owner.name : "the agent")} automatically.</span><span class="sp"></span>${work ? `<button class="c-btn sm" id="bNiBack">Interested again — reopen</button>` : ""}</div>`
+            : l.stage === "lost" ? `<p class="muted">Lost reason: <b style="color:var(--fg)">${esc(l.lost_reason)}</b></p>` : ""}
+          ${(l.ni_history || []).length && !l.ni ? `<p class="muted" style="font-size:12.5px">🔁 Came back on ${fDate(l.ni_history[l.ni_history.length - 1].back_at)} (${esc(l.ni_history[l.ni_history.length - 1].why || "")}) after saying not interested on ${fDate(l.ni_history[l.ni_history.length - 1].at)}.</p>` : ""}
           ${work ? `<div class="c-row">
             <a class="c-btn pri" href="${C.href("call/" + l.id)}">${ICONS.phone} Log a call</a>
             <button class="c-btn" data-a="dial" ${l.dnc ? "disabled" : ""}>Dial</button>
@@ -536,6 +538,7 @@
             ${acts.length ? `<ul class="c-tl">${acts.map(tlItem).join("")}</ul>` : '<p class="muted">Nothing here yet.</p>'}</div>
         </div>`;
       const reload = () => C.render();
+      { const nb = $("#bNiBack"); if (nb) nb.addEventListener("click", async () => { if (!(await confirmBox("Reopen this lead", `${l.first_name} said not interested. Reopen it and put a “call now” follow-up in ${d.owner ? d.owner.name + "'s" : "the"} list?`, "Reopen", false))) return; try { await API.call("reopenNotInterested", l.id); toast("Reopened"); reload(); } catch (e) { toast(e.message); } }); }
       $$("[data-tl]").forEach(b => b.addEventListener("click", () => { C.state.tlFilter = b.dataset.tl; reload(); }));
       if (work) $$("[data-stage]").forEach(b => b.addEventListener("click", () => stageModal(l, b.dataset.stage, reload)));
       wireChecklist(page, l, reload);

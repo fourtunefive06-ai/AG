@@ -321,7 +321,7 @@
         <div class="row"><button class="btn pri" type="submit" ${blocked || !c.email_verified_at ? "disabled" : ""}>Request ${kind} account</button><a class="btn ghost" href="#accounts">Cancel</a></div>
       </form>`;
     $$("[data-k]").forEach(b => b.addEventListener("click", () => go("accounts/new" + (b.dataset.k === "demo" ? "?kind=demo" : ""))));
-    const upd = () => { const t = types.find(x => x.id === ($("input[name=type]:checked") || {}).value) || types[0]; $("#lev").innerHTML = (t.leverages || [100]).map(l => `<option value="${l}" ${l === 100 ? "selected" : ""}>1:${l}</option>`).join(""); $("#cur").innerHTML = (t.currencies || ["USD"]).map(x => `<option>${esc(x)}</option>`).join(""); };
+    const upd = () => { const t = types.find(x => x.id === ($("input[name=type]:checked") || {}).value) || types[0]; const levs = (t.leverages || [500]).map(Number), dl = levs.includes(500) ? 500 : Math.max(...levs); $("#lev").innerHTML = levs.map(l => `<option value="${l}" ${l === dl ? "selected" : ""}>1:${l}</option>`).join(""); $("#cur").innerHTML = (t.currencies || ["USD"]).map(x => `<option>${esc(x)}</option>`).join(""); };
     $$("input[name=type]").forEach(x => x.addEventListener("change", upd)); upd();
     onSubmit($("#f"), async v => { await rpc("requestAccount", Object.assign(v, { kind })); toast("Request sent. We'll email you when it's ready"); await reload(); go("accounts"); });
   }

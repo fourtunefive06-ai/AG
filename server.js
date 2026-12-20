@@ -95,7 +95,7 @@ async function boot() {
   // Re-queue anything left unsent by a previous run
   store.all("messages").filter(m => m.status === "queued").sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(m => sendQueue.push(m));
 
-  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); }, 30000).unref();
+  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); }, 30000).unref();
   setTimeout(() => { store.transaction(() => crm.tick()); drainQueue(); }, 3000).unref();
   startTimers();
   startMt5();
@@ -245,10 +245,10 @@ const RPC = {
   meta: u => Object.assign(crm.meta(u), { channels: channels.status(), send_queue: Object.assign(sendQueue.counts(), { paused: sendQueue.pausedInfo() }), mode: "server", telephony: { mode: env("TELEPHONY_CLICK_URL") ? "click" : "tel" } }),
   queue: u => crm.queue(u),
   listLeads: (u, f) => crm.listLeads(u, f), getLead: (u, id) => crm.getLead(u, id), addLead: (u, d) => crm.addLead(u, d),
-  updateLead: (u, id, p) => crm.updateLead(u, id, p), changeStage: (u, id, s, o) => crm.changeStage(u, id, s, o),
+  reopenNotInterested: (u, id) => crm.reopenNotInterested(u, id), updateLead: (u, id, p) => crm.updateLead(u, id, p), changeStage: (u, id, s, o) => crm.changeStage(u, id, s, o),
   assignLeads: (u, ids, owner) => crm.assignLeads(u, ids, owner), reassignPool: u => crm.reassignPool(u), bulkStage: (u, ids, s, o) => crm.bulkStage(u, ids, s, o), deleteLeads: (u, ids) => crm.deleteLeads(u, ids),
   logCall: (u, id, c) => crm.logCall(u, id, c), addNote: (u, id, t) => crm.addNote(u, id, t),
-  createTask: (u, id, t) => crm.createTask(u, id, t), completeTask: (u, id, o) => crm.completeTask(u, id, o), rescheduleTask: (u, id, d) => crm.rescheduleTask(u, id, d), listTasks: (u, f) => crm.listTasks(u, f),
+  createTask: (u, id, t) => crm.createTask(u, id, t), completeTask: (u, id, o) => crm.completeTask(u, id, o), rescheduleTask: (u, id, d) => crm.rescheduleTask(u, id, d), dueReminders: u => crm.dueReminders(u), reminderAction: (u, id, a, m) => crm.reminderAction(u, id, a, m), listTasks: (u, f) => crm.listTasks(u, f),
   sendMessage: (u, id, p) => crm.sendMessage(u, id, p), listMessages: (u, f) => crm.listMessages(u, f),
   report: (u, t, f) => crm.report(u, t, f),
   listUsers: u => crm.listUsers(u), saveUser: (u, p) => crm.saveUser(u, p), setAvailability: (u, a) => crm.setAvailability(u, a),
@@ -352,10 +352,11 @@ const ASYNC_RPC = {
   async mt5Leverage(u, id, lev) { const r = store.transaction(() => crm.mt5Leverage(u, id, lev)); return mt5Run(r.op, r.account, "account", u); },
   // Client deposits (Complete) and withdrawals (final approval) are posted in MT5 when MT5 money posting is on
   async decidePayment(u, id, a, d) {
-    const r = store.transaction(() => crm.decidePayment(u, id, a, d)); if (!r || !r.op) return r;
-    const out = await mt5Run(r.op, r.payment, "payment", u);
+    const r = store.transaction(() => crm.decidePayment(u, id, a, d)); if (!r || !r.op) { drainMoney(); return r; }
+    const out = await mt5Run(r.op, r.payment, "payment", u); drainMoney();
     return Object.assign({}, out.payment, { mt5_posted: !!out.ok, mt5_error: out.error || null, mt5_unknown: !!out.unknown });
   },
+  mt5MoneyManualDone: (u, id, note) => store.transaction(() => crm.mt5MoneyManualDone(u, id, note)),
   // MT5 money: manual balance / credit, in / out, with a second admin approval above the limit
   listMoneyOps: (u, f) => crm.listMoneyOps(u, f),
   // Manual operations: the 6-digit code is emailed (with the details) to the MT5 money email; nothing goes to MT5 before it is entered
@@ -654,6 +655,13 @@ async function mt5Sync(by) {
   if (mt5Syncing) throw new Error("A sync is already running");
   mt5Syncing = true; mt5LogFlush(null);
   try { return await mt5RunSync({ mt5, crm, store }); } finally { mt5Syncing = false; mt5LogFlush(by || null); }
+}
+// Bonus credit taken back after a withdrawal: queued by the core, sent here one by one (also every 30 seconds)
+let moneyDraining = false;
+async function drainMoney() {
+  if (moneyDraining) return; moneyDraining = true;
+  try { const ops = store.transaction(() => crm.takeQueuedMoney()); for (const op of ops) { try { await mt5Run(op, null, "money", crm.SYSTEM); } catch (e) { console.error("Bonus take-back:", e.message); } } }
+  catch (e) { console.error("Money queue:", e.message); } finally { moneyDraining = false; }
 }
 async function mt5Run(op, before, key, by) {
   if (!op) return { ok: true, [key]: before };
