@@ -37,10 +37,12 @@ try {
   ok(mock.state.calls.length === callsBefore, "nothing sent to MT5 for an out-of-range login");
   ok(alerts.length === 2 && /outside the Absel Global range/.test(alerts[0]), "range lock alerted");
   // no trading: there is no order or trade function; money only through moneyOp (approved back-office operations)
-  ok(!Object.keys(mt5).some(k => /balance|credit|bonus|deposit|withdraw|trade|order/i.test(k)), "lib/mt5.js has no balance, credit or trade function");
+  ok(!Object.keys(mt5).filter(k => !/^demo/.test(k)).some(k => /balance|credit|bonus|deposit|withdraw|trade|order/i.test(k)), "lib/mt5.js has no balance, credit or trade function (demo* functions only work on the sales demo series)");
+  for (const fn of ["demoDeposit", "demoWipe", "demoCreate", "demoUpdate", "demoPasswords"]) await assert.rejects(mt5[fn](7000001, 100), /outside the sales demo series/); passed++;
   // money goes only through trade/balance (moneyOp, used for approved operations: tools/mt5-money-test.mjs); no orders or position changes
   ok(![...mt5.ALLOWED].some(c => (/^(trade|order)\//.test(c) && c !== "trade/balance") || /credit|position\/(update|delete|close)/.test(c)), "the allow-list has only reads, user/add, user/update, passwords and trade/balance");
-  { const src = require("fs").readFileSync(new URL("../lib/mt5.js", import.meta.url), "utf8");
+  { const full = require("fs").readFileSync(new URL("../lib/mt5.js", import.meta.url), "utf8"), i = full.indexOf("/* ---------- sales demo accounts (login series"), j = full.indexOf("module.exports", i);
+    const src = (full.slice(0, i) + full.slice(j)).replace(/^const DEMO_ONLY = .*$/m, ""); // the demo section only touches the sales demo series (lockDemo), checked above
     ok(!/\/api\/order|\/api\/trade\/(?!balance)|position\/(update|delete)/.test(src) && (src.match(/\/api\/trade\/balance/g) || []).length === 1, "no order or trade endpoint in lib/mt5.js; trade/balance in one place only (moneyOp)"); }
   // the allow-list itself: every trade, order and position command is refused before any request (trade/balance is moneyOp's)
   const nRaw = mock.state.calls.length, aRaw = alerts.length;

@@ -55,12 +55,36 @@
   };
 
   /* ------------------------------------------------------------ unlinked MT5 accounts */
+  // Sales demo logins (51110001–51111000): who has each one, last MT5 login, and freed ones waiting for the next person
+  C.salesDemosView = async (page, alive) => {
+    const d = await API.call("listSalesDemos"); if (!alive()) return;
+    const ST = { given: ["info", "in use"], free: ["good", "free"], creating: ["warn", "being created"], freeing: ["warn", "being reset"], check: ["warn", "check in MT5"], taken: ["", "not ours"], unused: ["", "unused"] };
+    const mgr = ["admin", "operations", "manager"].includes(C.state.user.role);
+    page.innerHTML = `<div class="c-banner">Sales demo accounts, logins ${d.from}–${d.to} on ${esc(d.server)}. Created from a lead page (Give demo account). After ${d.days} days with no MT5 login and no trade, a demo is freed: positions, orders and deals deleted, balance 0, passwords changed. The next demo given reuses it.</div>
+      <div class="c-row"><div class="c-seg">${[["open", "To link"], ["linked", "Linked"], ["spare", "Spare logins"], ["demos", "Sales demos"], ["ignored", "Not client accounts"]].map(([k, l]) => `<button data-st="${k}" class="${k === "demos" ? "on" : ""}">${l}</button>`).join("")}</div><span class="sp"></span>
+        <span class="muted" style="font-size:13px">${d.counts.given} in use · ${d.counts.free} free · ${d.counts.total - d.counts.used} never used</span>${mgr ? ' <button class="c-btn sm" id="dmCheck">Check activity now</button>' : ""}</div>
+      ${d.groups.length ? "" : '<div class="c-banner" style="border-color:var(--down)">No MT5 demo group is set yet: Client area settings → MT5 → Demo accounts.</div>'}
+      <div class="c-tbox"><div class="c-scroll"><table class="c-table" style="min-width:920px"><thead><tr><th>MT5 login</th><th>Status</th><th>Lead</th><th>Given</th><th class="r">Practice money</th><th>Last MT5 login / trade</th><th></th></tr></thead><tbody>
+      ${d.rows.filter(z => z.status !== "unused").map(z => `<tr><td class="mono"><b>${esc(z.login)}</b>${z.uses > 1 ? `<small>used ${z.uses} times</small>` : ""}</td>
+        <td><span class="c-tag ${(ST[z.status] || [""])[0]}">${esc((ST[z.status] || [z.status])[1])}</span>${z.free_error ? `<small style="color:var(--down)">${esc(z.free_error)}</small>` : ""}${z.taken_reason ? `<small>${esc(z.taken_reason)}</small>` : ""}${z.freed_at && z.status === "free" ? `<small>freed ${fDate(z.freed_at)}</small>` : ""}</td>
+        <td>${z.lead ? `<a href="${C.href("lead/" + z.lead.id)}"><b>${esc(z.lead.name)}</b></a><small>${esc(z.name || "")}</small>` : "—"}</td>
+        <td>${z.given_at ? fDate(z.given_at) + `<small>${esc(z.given_by_name)}</small>` : "—"}</td><td class="num">${z.status === "given" && z.amount ? money(z.amount) : "—"}</td>
+        <td>${z.status === "given" ? `${z.last_access ? "login " + ago(z.last_access) : "no login yet"}<small>${z.last_trade_at ? "trade " + ago(z.last_trade_at) : "no trade yet"}${z.checked_at ? " · checked " + ago(z.checked_at) : ""}</small>` : "—"}</td>
+        <td class="r">${mgr && ["given", "check"].includes(z.status) ? `<button class="c-btn sm" data-free="${esc(z.login)}">Free now</button>` : ""}</td></tr>`).join("")}</tbody></table></div>${d.rows.filter(z => z.status !== "unused").length ? "" : '<div class="c-empty"><b>No sales demos yet</b><p>Give one from a lead page.</p></div>'}</div>`;
+    $$("[data-st]", page).forEach(b => b.addEventListener("click", () => C.go("mt5unlinked", { status: b.dataset.st })));
+    const ck = $("#dmCheck", page); if (ck) ck.addEventListener("click", async () => { ck.disabled = true; ck.textContent = "Checking MT5…"; try { await API.call("demoCheckNow"); toast("Checked"); } catch (e) { toast(e.message); } C.render(); });
+    $$("[data-free]", page).forEach(b => b.addEventListener("click", async () => {
+      if (!(await confirmBox("Free demo " + b.dataset.free, "Its positions, orders and deals are deleted, the balance goes to 0 and the passwords are changed, so the current person can't log in any more. The login goes to the next person.", "Free it", true))) return;
+      b.disabled = true; try { await API.call("demoFreeNow", b.dataset.free); toast("Freed"); } catch (e) { toast(e.message); } C.render(); }));
+  };
   C.views.mt5unlinked = {
     title: "Unlinked MT5 accounts",
     async render(page, r, alive) {
-      const st = r.params.status || "open", rows = await API.call("listMt5Unlinked", { status: st, q: r.params.q || "" }); if (!alive()) return;
+      const st = r.params.status || "open";
+      if (st === "demos") return C.salesDemosView(page, alive);
+      const rows = await API.call("listMt5Unlinked", { status: st, q: r.params.q || "" }); if (!alive()) return;
       page.innerHTML = `<div class="c-banner">These accounts are in Absel Global's MT5 login range, but no client in the back office owns them. They may have been opened by hand in MT5 Manager, or before the client area existed. Link each one to the right client. Nothing is linked automatically.</div>
-        <div class="c-row"><div class="c-seg">${[["open", "To link"], ["linked", "Linked"], ["spare", "Spare logins"], ["ignored", "Not client accounts"]].map(([k, l]) => `<button data-st="${k}" class="${st === k ? "on" : ""}">${l}</button>`).join("")}</div><span class="sp"></span><input class="c-in" style="width:240px" type="search" id="uQ" placeholder="Search login, name or email" value="${esc(r.params.q || "")}"></div>
+        <div class="c-row"><div class="c-seg">${[["open", "To link"], ["linked", "Linked"], ["spare", "Spare logins"], ["demos", "Sales demos"], ["ignored", "Not client accounts"]].map(([k, l]) => `<button data-st="${k}" class="${st === k ? "on" : ""}">${l}</button>`).join("")}</div><span class="sp"></span><input class="c-in" style="width:240px" type="search" id="uQ" placeholder="Search login, name or email" value="${esc(r.params.q || "")}"></div>
         <div class="c-tbox"><div class="c-scroll"><table class="c-table" style="min-width:960px"><thead><tr><th>MT5 login</th><th>Name in MT5</th><th>Group</th><th class="r">Balance</th><th>First seen</th><th>${st === "open" ? "Possible client" : st === "linked" ? "Linked" : st === "spare" ? "Why it is spare" : "Reason"}</th><th></th></tr></thead><tbody>
         ${rows.map(x => `<tr><td class="mono"><b>${esc(x.login)}</b><small>1:${esc(x.leverage || "?")}</small></td><td>${esc(x.name || "—")}<small>${esc(x.email || "")}${x.country ? " · " + esc(x.country) : ""}</small></td><td class="mono" style="font-size:12px">${esc(x.group)}</td>
           <td class="num">${x.balance == null ? "—" : money(x.balance)}${x.equity != null && x.equity !== x.balance ? `<small>equity ${money(x.equity)}</small>` : ""}</td><td>${fDate(x.first_seen_at)}<small>seen ${ago(x.last_seen_at)}</small></td>
