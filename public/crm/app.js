@@ -232,7 +232,7 @@
       { title: "", items: [
         ["mkt", "Marketing overview", "pie", isMkt, "", "Leads, cost and FTDs by channel and campaign"],
         ["campaigns", "Campaigns & spend", "megaphone", isMkt, "", "Campaigns, budgets and spend"],
-        ["bonuscamp", "Joining bonus", "gift", () => isMkt() || isOps() || role() === "marketing_manager", "", "$ credit for every new live MT5 account: campaigns and approvals"],
+        ["bonuscamp", "Bonus campaigns", "gift", () => isMkt() || isOps() || role() === "marketing_manager", "", "Joining, FTD and deposit bonuses as MT5 credit: campaigns and approvals"],
         ["broadcasts", "Broadcasts", "send", isMkt, "broadcasts", "One WhatsApp or email to a group of leads"],
         ["sources", "Lead sources", "plug", isMkt, "", "Website, Meta, Google and API lead sources"],
         ["leads", "Leads (view only)", "list", () => isMkt() && !isSales(), "", "Browse the leads marketing brought in"]] },
@@ -715,6 +715,7 @@
     if (C.state.meta.gate === "setup_2fa") return setup2fa(true);
     shell(); render();
     if (unsub) unsub(); unsub = API.subscribe(softRefresh);
+    if (C.startReminders) C.startReminders(); // follow-up popups (public/crm/reminders.js)
   }
   function bootstrapScreen() {
     $("#crm").innerHTML = `<div class="c-login"><form class="c-card" id="cBoot" novalidate style="max-width:420px;display:grid;gap:14px;padding:28px"><h1 style="font-size:22px">Create the first admin</h1><p class="muted">No CRM accounts exist yet. This admin can then add the rest of the team.</p>${field("Your name", '<input class="c-in" name="name">')}${field("Username", '<input class="c-in" name="username" autocapitalize="none">')}${field("Password", '<input class="c-in" type="password" name="password" autocomplete="new-password">')}<p class="muted" style="font-size:12.5px">${PW_RULE}</p><p class="err-msg" style="color:var(--warn);font-size:13px" hidden></p><button class="c-btn pri lg" type="submit">Create admin</button></form></div>`;

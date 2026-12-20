@@ -43,8 +43,9 @@
   };
   C.mt5MoneyList = async (page, alive) => {
     const d = await API.call("listMoneyOps", {}); if (!alive()) return;
-    const me = C.state.user, admin = me.role === "admin", ST = { awaiting_otp: ["warn", "waiting for the email code"], expired: ["", "code not entered"], awaiting_approval: ["warn", "needs 2nd approval"], sending: ["info", "sending"], done: ["good", "done"], failed: ["bad", "failed"], unknown: ["warn", "not confirmed"], rejected: ["", "not approved"] };
+    const me = C.state.user, admin = me.role === "admin", ST = { queued: ["info", "sending"], manual: ["warn", "do in MT5 Manager"], awaiting_otp: ["warn", "waiting for the email code"], expired: ["", "code not entered"], awaiting_approval: ["warn", "needs 2nd approval"], sending: ["info", "sending"], done: ["good", "done"], failed: ["bad", "failed"], unknown: ["warn", "not confirmed"], rejected: ["", "not approved"] };
     const act = o => {
+      if (o.status === "manual") return `<button class="c-btn sm pri" data-mhand="${esc(o.id)}" title="MT5 money posting is off: do it in MT5 Manager, then confirm here">Done in MT5 Manager</button>`;
       if (o.status === "awaiting_otp") return o.by === me.id ? `<button class="c-btn sm pri" data-motp="${esc(o.id)}">Enter code</button>` : '<span class="muted" style="font-size:12px">waiting for the code</span>';
       if (o.status === "awaiting_approval") return `${!o.payment_id ? `<button class="c-btn sm danger" data-mrej="${esc(o.id)}">Reject</button> ` : ""}${admin && !(o.approvals || []).some(z => z.by === me.id) ? `<button class="c-btn sm pri" data-mok="${esc(o.id)}">Approve and send</button>` : '<span class="muted" style="font-size:12px">waiting for another admin</span>'}`;
       if (o.status === "failed") return `<button class="c-btn sm" data-mretry="${esc(o.id)}">Retry</button>`;
@@ -61,6 +62,9 @@
     $$("[data-mok]").forEach(b => b.addEventListener("click", async () => { const o = d.rows.find(x => x.id === b.dataset.mok);
       if (!(await confirmBox("Second approval", `${o.label} ${money(o.amount)} on ${o.login}${o.client ? " (" + o.client.name + ")" : ""}\nEntered by ${o.by_name}. Reason: ${o.reason}\n\nApproving sends it to MT5 now.`, "Approve and send", false))) return;
       try { const r = await API.call("mt5MoneyApprove", o.id); toast(r.ok ? `Approved and done in MT5 (deal #${r.money.ticket || "?"})` : r.unknown ? "MT5 didn't confirm. Use Check MT5 again" : "MT5 refused: " + r.error); } catch (e) { toast(e.message); } again(); }));
+    $$("[data-mhand]").forEach(b => b.addEventListener("click", () => { const o = d.rows.find(x => x.id === b.dataset.mhand); modal({ title: "Done in MT5 Manager", submit: "Confirm",
+      body: `<p>${esc(o.label)}: ${o.direction === "out" ? "−" : ""}${money(o.amount)} credit on <span class="mono">${esc(o.login)}</span></p><p class="muted">${esc(o.reason)}</p>${field("Note (optional, e.g. MT5 deal number)", inp("note", ""), "full")}`,
+      onSubmit: async v => { await API.call("mt5MoneyManualDone", o.id, v.note); toast("Marked done"); again(); } }); }));
     $$("[data-motp]").forEach(b => b.addEventListener("click", () => { const o = d.rows.find(x => x.id === b.dataset.motp); C.mt5OtpModal({ money: o, sent_to: o.otp_to }, again); }));
     $$("[data-mrej]").forEach(b => b.addEventListener("click", () => modal({ title: "Don't approve", body: field("Reason", inp("reason", "", "required"), "full"), submit: "Reject",
       onSubmit: async v => { await API.call("mt5MoneyReject", b.dataset.mrej, v.reason); toast("Rejected. Nothing was sent"); again(); } })));
