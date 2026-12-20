@@ -18,7 +18,8 @@ const pwHash = pw => md5(Buffer.concat([md5(Buffer.from(String(pw), "utf16le")),
 function startMock(o = {}) {
   const cfg = Object.assign({ port: 0, manager: "1000", password: "Mock-webapi-1", from: 7000000, to: 7099999, groups: ["real\\absel-global\\ecn", "real\\absel-global\\stp", "demo\\absel-global\\ecn"] }, o);
   const S = { users: new Map(), accounts: new Map(), deals: [], positions: [], next: cfg.from + 1000, nextDeal: 500000, fail: null, calls: [], auths: 0, pw: new Map(), pwStyle: cfg.pwStyle || "a", noPwRight: false };
-  const inRange = l => Number(l) >= cfg.from && Number(l) <= cfg.to;
+  // the manager may also own the sales demo series (switch off with { noDemo: true } to test a manager without it)
+  const inRange = l => (Number(l) >= cfg.from && Number(l) <= cfg.to) || (!cfg.noDemo && !S.noDemo && Number(l) >= 51110001 && Number(l) <= 51111000);
   const ok = (answer, extra) => Object.assign({ retcode: "0 Done" }, answer === undefined ? {} : { answer }, extra || {});
   const err = (rc, status = 200) => ({ status, body: { retcode: rc } });
   const accOf = login => S.accounts.get(String(login)) || { Login: Number(login), Balance: 0, Equity: 0, Margin: 0, MarginFree: 0, MarginLevel: 0, Profit: 0, Credit: 0 };
@@ -45,7 +46,15 @@ function startMock(o = {}) {
     if (!sess.authed) return err("8 Not authorized", 403);
     if (path === "/api/test/access") return { body: ok() };
     const one = (login, fn) => { if (!inRange(login)) return err("8 Access denied (login outside the manager's range)"); const u = userOf(login); if (!u) return err("13 Not found"); return { body: ok(fn(u)) }; };
-    if (path === "/api/user/get") return one(qs.get("login"), u => u);
+    if (path === "/api/user/get") return one(qs.get("login"), u => Object.assign({}, u, S.lastAccess && S.lastAccess[String(u.Login)] ? { LastAccess: S.lastAccess[String(u.Login)] } : {}));
+    // demo reset commands
+    if (path === "/api/position/delete") { const t = Number(qs.get("ticket")), i = S.positions.findIndex(p => Number(p.Position) === t); if (i < 0) return err("13 Not found"); S.positions.splice(i, 1); return { body: ok({}) }; }
+    if (path === "/api/order/get_batch") { const ls = new Set(selLogins(qs)); return { body: ok((S.orders || []).filter(o => ls.has(String(o.Login)))) }; }
+    if (path === "/api/order/delete") { const t = Number(qs.get("ticket")); S.orders = (S.orders || []).filter(o => Number(o.Order) !== t); return { body: ok({}) }; }
+    if (path === "/api/deal/delete") { const t = Number(qs.get("ticket")), i = S.deals.findIndex(d => Number(d.Deal) === t); if (i < 0) return err("13 Not found"); S.deals.splice(i, 1); return { body: ok({}) }; }
+    if (path === "/api/user/check_balance") { const login = qs.get("login"); if (!inRange(login)) return err("8 Access denied (login outside the manager's range)"); const a = accOf(login);
+      const bal = Math.round(S.deals.filter(d => String(d.Login) === String(login) && d.Action === 2).reduce((t, d) => t + Number(d.Profit || 0), 0) * 100) / 100, cr = Math.round(S.deals.filter(d => String(d.Login) === String(login) && d.Action === 3).reduce((t, d) => t + Number(d.Profit || 0), 0) * 100) / 100;
+      if (qs.get("fixflag") === "1") { a.Balance = bal; a.Credit = cr; a.Equity = bal + cr; a.MarginFree = a.Equity - (a.Margin || 0); S.accounts.set(String(login), a); } return { body: ok({ balance: bal }) }; }
     if (path === "/api/user/account/get") return one(qs.get("login"), u => accOf(u.Login));
     if (path === "/api/user/logins") return { body: ok([...S.users.keys()].filter(l => inGroup(l, qs.get("group") || ""))) };
     if (path === "/api/user/get_batch" || path === "/api/user/account/get_batch") {
@@ -125,7 +134,7 @@ function startMock(o = {}) {
         (b.accounts || []).forEach(a => S.accounts.set(String(a.Login), Object.assign(accOf(a.Login), a)));
         (b.deals || []).forEach(d => { const i = S.deals.findIndex(x => x.Deal === d.Deal); if (i >= 0) S.deals[i] = d; else S.deals.push(d); });
         if (b.remove_deals) S.deals = S.deals.filter(d => !b.remove_deals.includes(d.Deal));
-        if (b.positions) S.positions = b.positions;
+        if (b.positions) S.positions = b.positions; if (b.orders) S.orders = b.orders; if (b.lastAccess) S.lastAccess = Object.assign(S.lastAccess || {}, b.lastAccess); if (b.noDemo !== undefined) S.noDemo = !!b.noDemo;
         if (b.fail !== undefined) S.fail = b.fail;
                 if (b.noComment !== undefined) S.noComment = !!b.noComment; if (b.ignoreAddPw !== undefined) S.ignoreAddPw = !!b.ignoreAddPw; if (b.pwStyle !== undefined) S.pwStyle = b.pwStyle; if (b.noPwRight !== undefined) S.noPwRight = !!b.noPwRight;
         const made = (b.manager || []).map(managerBalance);

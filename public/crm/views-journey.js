@@ -28,15 +28,20 @@
     const l = d.lead, dm = l.demo || {}, work = d.can_work && !["lost", "invalid"].includes(l.stage);
     if (!dm.given_at && (!work || l.stage === "funded")) return "";
     const next = !dm.given_at ? "" : !dm.walkthrough_at && !dm.first_trade_at ? "walkthrough" : !dm.first_trade_at ? "traded" : !dm.active_at ? "active" : "";
+    const mt5 = (meta().mt5 || {}), live = mt5.mode === "api", days = mt5.demo_inactive_days || 7;
+    if (dm.given_at && dm.expired_at) return `<div class="c-card" data-jcard="demo"><h3>Demo account <small>optional</small></h3>
+      <p class="muted" style="font-size:13px">Demo <span class="mono">${esc(dm.login)}</span> was freed on ${fDate(dm.expired_at)} after ${days} days without use; its history was deleted and the login goes to the next person.</p>
+      ${work ? `<div class="c-row" style="margin-top:8px"><button class="c-btn sm pri" data-j="demo-create">Give a new demo account</button></div>` : ""}</div>`;
     return `<div class="c-card" data-jcard="demo"><h3>Demo account <small>optional</small>${work && dm.given_at ? '<button class="c-btn sm" data-j="demo-feedback">Note</button>' : ""}</h3>
-      ${dm.given_at ? `${STEP(true, "Demo given", `${esc(dm.platform || "MT5")} · login <span class="mono">${esc(dm.login)}</span>${dm.server ? " · " + esc(dm.server) : ""} · ${ago(dm.given_at)}`)}
+      ${dm.given_at ? `${STEP(true, "Demo given", `${esc(dm.platform || "MT5")} · login <span class="mono">${esc(dm.login)}</span>${dm.server ? " · " + esc(dm.server) : ""}${dm.amount ? " · " + money(dm.amount) + " practice money" : ""} · ${ago(dm.given_at)}`)}
+        ${dm.sales_demo ? `<p class="muted" style="font-size:12px;margin:-2px 0 6px 28px">Freed automatically after ${days} days without an MT5 login or trade.</p>` : ""}
         ${STEP(!!dm.walkthrough_at, "Walkthrough call done", dm.walkthrough_at ? ago(dm.walkthrough_at) : "Show the platform and place one practice trade together")}
         ${STEP(!!dm.first_trade_at, "First practice trade", dm.first_trade_at ? ago(dm.first_trade_at) : "")}
         ${STEP(!!dm.active_at, "Trading regularly", dm.active_at ? ago(dm.active_at) : "Ready for the real account conversation")}
         ${dm.feedback ? `<p style="font-size:13px;margin-top:8px"><b>Feedback:</b> ${esc(dm.feedback)}</p>` : ""}
         ${work && next ? `<div class="c-row" style="margin-top:10px"><button class="c-btn sm" data-j="demo-${next}">${{ walkthrough: "Mark walkthrough done", traded: "Mark first trade", active: "Mark trading regularly" }[next]}</button>${next !== "active" ? '<button class="c-btn sm" data-j="demo-active">Trading regularly</button>' : ""}</div>` : ""}
         ${dm.active_at && l.stage !== "funded" ? '<p class="muted" style="font-size:12.5px;margin-top:8px">They like the platform. Now move them to a real account and their first deposit.</p>' : ""}`
-      : `<p class="muted" style="font-size:13px">For a lead who wants to try the platform before committing. Practice money only; keep the conversation moving to a real account.</p><button class="c-btn sm" data-j="demo-give" style="margin-top:8px">Give demo account</button>`}
+      : `<p class="muted" style="font-size:13px">For a lead who wants to try the platform before committing. Practice money only; keep the conversation moving to a real account.</p>${live ? `<div class="c-row" style="margin-top:8px;gap:8px"><button class="c-btn sm pri" data-j="demo-create">Give demo account</button><button class="c-btn sm ghost" data-j="demo-give" title="Record a demo made in MT5 Manager">Record one made in MT5 Manager</button></div>` : `<button class="c-btn sm" data-j="demo-give" style="margin-top:8px">Give demo account</button>`}`}
     </div>`;
   }
   function bonusCard(d) {
@@ -75,7 +80,25 @@
     const call = async (fn, ...args) => { try { const r = await API.call(fn, ...args); reload(); return r; } catch (e) { toast(e.message); } };
     $$("[data-j]", host).forEach(btn => btn.addEventListener("click", async () => {
       const k = btn.dataset.j;
-      if (k === "demo-give") modal({ title: "Give demo account", body: `<p class="muted">Create the demo in the back-office, then record it here. The client gets the details on WhatsApp and a walkthrough call is booked.</p><div class="c-grid">${field("Demo login (account number)", inp("login", ""))}${field("Server", inp("server", "AbselMarkets-Demo"))}${field("Platform", sel("platform", ["MT5", "MT5 Web", "MT5 Mobile"], "MT5"))}</div>`, submit: "Save", onSubmit: async v => { await API.call("setDemo", l.id, "give", v); toast("Demo recorded. Walkthrough call booked"); reload(); } });
+      if (k === "demo-create") {
+        const m5 = meta().mt5 || {}, groups = (meta().mt5 || {}).demo_groups || [], dm = l.demo || {}, has = dm.given_at && !dm.expired_at;
+        modal({ title: "Give demo account", submit: "Create in MT5",
+          body: `<p class="muted" style="font-size:13px">Creates a demo in MT5 now (login from ${esc(m5.demo_from || "51110001")}–${esc(m5.demo_to || "51111000")}) with the practice money you choose. You get the password once, to give to ${esc(l.first_name)}; the login and server are emailed and a walkthrough call is booked.</p>
+            <div class="c-grid">${field("Account name", inp("name", (l.first_name + " " + l.last_name).trim(), 'required maxlength="100"'), "full")}
+            ${field("Practice money (USD)", inp("amount", "10000", 'type="number" min="1" max="1000000" step="1" required'))}${field("Leverage", sel("leverage", [[500, "1:500"], [100, "1:100"], [200, "1:200"], [1000, "1:1000"], [50, "1:50"]], 500))}
+            ${groups.length > 1 ? field("MT5 demo group", sel("group", groups.map(g => [g, g]), groups[0]), "full") : ""}
+            ${has ? `<label class="full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="confirm_second" value="1"> Give another one (${esc(l.first_name)} already has demo ${esc(dm.login)})</label>` : ""}</div>`,
+          onSubmit: async v => {
+            const r = await API.call("createSalesDemo", l.id, { name: v.name, amount: Number(v.amount), leverage: Number(v.leverage), group: v.group, confirm_second: !!v.confirm_second });
+            const msg = `Hi ${l.first_name}, your Absel Global demo account is ready.\nMT5 login: ${r.login}\nPassword: ${r.password}\nServer: ${r.server}\nDownload MetaTrader 5, log in and let's place your first practice trade together.`;
+            setTimeout(() => modal({ title: "Demo account created", submit: "Done", body: `<p>Give these to ${esc(l.first_name)}. <b>The password is shown only now.</b></p>
+              <div class="c-card" style="display:grid;gap:6px;font-size:15px;margin:10px 0"><div>MT5 login: <b class="mono">${esc(r.login)}</b></div><div>Password: <b class="mono" id="dmPw">${esc(r.password)}</b></div><div>Server: <b class="mono">${esc(r.server)}</b></div><div class="muted" style="font-size:12.5px">${money(Number(v.amount))} practice money · 1:${esc(v.leverage)}${r.reused ? " · reused login, history deleted first" : ""}${r.pw_verified === false ? " · ⚠ MT5 didn't confirm the password: change it from Clients → Trading accounts" : ""}</div></div>
+              <div class="c-row" style="gap:8px"><button type="button" class="c-btn" id="dmCopy">Copy details</button>${l.phone ? `<a class="c-btn good" target="_blank" rel="noopener" href="${esc(C.waHref(l.dial_code, l.phone, msg))}">Send on WhatsApp</a>` : ""}</div>`,
+              onOpen: el => { el.querySelector("#dmCopy").addEventListener("click", () => navigator.clipboard.writeText(msg).then(() => toast("Copied"), () => toast("Couldn't copy: select the text instead"))); },
+              onSubmit: () => reload() }), 50);
+          } });
+      }
+      else if (k === "demo-give") modal({ title: "Give demo account", body: `<p class="muted">Create the demo in the back-office, then record it here. The client gets the details on WhatsApp and a walkthrough call is booked.</p><div class="c-grid">${field("Demo login (account number)", inp("login", ""))}${field("Server", inp("server", "AbselMarkets-Demo"))}${field("Platform", sel("platform", ["MT5", "MT5 Web", "MT5 Mobile"], "MT5"))}</div>`, submit: "Save", onSubmit: async v => { await API.call("setDemo", l.id, "give", v); toast("Demo recorded. Walkthrough call booked"); reload(); } });
       else if (k === "demo-feedback") modal({ title: "Demo feedback", body: field("What did the client say about the platform?", `<textarea class="c-ta" name="feedback" rows="4">${esc((l.demo || {}).feedback || "")}</textarea>`), onSubmit: async v => { await API.call("setDemo", l.id, "feedback", v); toast("Saved"); reload(); } });
       else if (k.startsWith("demo-")) { await call("setDemo", l.id, k.slice(5)); toast("Demo updated"); }
       else if (k === "b-request") {

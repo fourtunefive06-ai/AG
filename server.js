@@ -95,7 +95,7 @@ async function boot() {
   // Re-queue anything left unsent by a previous run
   store.all("messages").filter(m => m.status === "queued").sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(m => sendQueue.push(m));
 
-  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); }, 30000).unref();
+  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
   setTimeout(() => { store.transaction(() => crm.tick()); drainQueue(); }, 3000).unref();
   startTimers();
   startMt5();
@@ -356,6 +356,18 @@ const ASYNC_RPC = {
     const out = await mt5Run(r.op, r.payment, "payment", u); drainMoney();
     return Object.assign({}, out.payment, { mt5_posted: !!out.ok, mt5_error: out.error || null, mt5_unknown: !!out.unknown });
   },
+  // Sales demo: created in MT5 from the lead page; the password is returned once to the person who created it
+  async createSalesDemo(u, leadId, d) {
+    if (mt5.cfg().mode !== "api" || !mt5.configured()) throw new CrmError("MT5 isn't connected.");
+    const op = store.transaction(() => crm.salesDemoPrepare(u, leadId, d));
+    const res = await runSalesDemo(op, u);
+    const out = store.transaction(() => crm.salesDemoDone(op.id, res)); mt5LogFlush(u, op.id); drainQueue();
+    if (!out.ok) throw new CrmError("The demo wasn't created: " + out.error);
+    return Object.assign(out, { password: res.password, investor: res.investor, pw_verified: res.pw_verified, reused: !!op.reuse });
+  },
+  listSalesDemos: u => crm.listSalesDemos(u),
+  async demoFreeNow(u, login) { store.transaction(() => crm.demoFreeNow(u, login)); await freeDemo(String(login)); return crm.listSalesDemos(u).rows.find(z => z.login === String(login)); },
+  async demoCheckNow(u) { crm.listSalesDemos(u); if (!["admin", "operations", "manager"].includes(u.role)) throw new CrmError("Only managers or operations can do this.", 403); await demoSweep(); return crm.listSalesDemos(u); },
   mt5MoneyManualDone: (u, id, note) => store.transaction(() => crm.mt5MoneyManualDone(u, id, note)),
   // MT5 money: manual balance / credit, in / out, with a second admin approval above the limit
   listMoneyOps: (u, f) => crm.listMoneyOps(u, f),
@@ -656,6 +668,56 @@ async function mt5Sync(by) {
   mt5Syncing = true; mt5LogFlush(null);
   try { return await mt5RunSync({ mt5, crm, store }); } finally { mt5Syncing = false; mt5LogFlush(by || null); }
 }
+/* ---------- sales demo accounts (MT5 login series 51110001–51111000) ---------- */
+const isExists = e => /3004|already exist/i.test(e.message || "");
+const isRangeErr = e => /^8 |access denied|not enough rights|no rights|outside/i.test(String(e.retcode != null ? e.retcode + " " : "") + (e.message || "")) || e.range;
+async function runSalesDemo(op, by) {
+  const main = mt5Actions.strongPassword(12); let inv = mt5Actions.strongPassword(11); while (inv === main) inv = mt5Actions.strongPassword(11);
+  let created = false, login = op.login;
+  try {
+    if (op.reuse) {
+      const w = await mt5.demoWipe(login); // fresh before the next person: positions, orders and deals deleted, balance 0
+      await mt5.demoUpdate(login, { group: op.group, name: op.name, email: op.email, phone: op.phone, country: op.country, comment: op.comment, leverage: op.leverage });
+      created = true;
+      const verified = await mt5.demoPasswords(login, main, inv);
+      const dep = await mt5.demoDeposit(login, op.amount, "DEMO START");
+      return { ok: true, login, password: main, investor: inv, pw_verified: verified, ticket: dep.ticket, wiped: w };
+    }
+    for (let i = 0; i < 20; i++) {
+      try { await mt5.demoCreate({ login, group: op.group, name: op.name, leverage: op.leverage, email: op.email, country: op.country, phone: op.phone, comment: op.comment, passMain: main, passInvestor: inv }); created = true; break; }
+      catch (e) { if (!isExists(e)) throw e; login = store.transaction(() => crm.salesDemoSkip(op.id, login, "Already exists in MT5 (not ours)")); if (!login) throw new Error("No free login left in the demo series"); }
+    }
+    if (!created) throw new Error("20 logins in a row already exist in MT5. Check the demo series with Absel Markets.");
+    const dep = await mt5.demoDeposit(login, op.amount, "DEMO START");
+    let verified = await mt5.demoCheckPassword(login, main);
+    if (verified === false) verified = await mt5.demoPasswords(login, main, inv); // MT5 didn't take the password given with the account: set it again
+    return { ok: true, login, password: main, investor: inv, ticket: dep.ticket, pw_verified: verified };
+  } catch (e) {
+    const range = isRangeErr(e);
+    return { ok: false, created, range, unknown: !!(e.timeout || e.network), login,
+      error: range ? `MT5 refused login ${login}: the MT5 manager isn't allowed to create or change accounts in the demo series ${mt5.demoRange().from}–${mt5.demoRange().to} (MT5 said: ${e.message}). Ask Absel Markets to add this series to the manager's rights.` : e.message };
+  }
+}
+async function demoSweep() {
+  if (mt5.cfg().mode !== "api" || !mt5.configured()) return;
+  const list = store.transaction(() => crm.demoToCheck());
+  for (const c of list) {
+    try { const act = await mt5.demoActivity(c.login, c.since); const r = store.transaction(() => crm.demoActivityResult(c.login, act)); if (r.free) await freeDemo(c.login); }
+    catch (e) { console.error("Demo check " + c.login + ":", e.message); }
+  }
+  // demos an admin asked to free
+  for (const z of store.all("mt5_unlinked").filter(x => x.pool === "demo" && x.status === "freeing")) await freeDemo(z.login);
+}
+async function freeDemo(login) {
+  try {
+    const wiped = await mt5.demoWipe(login);
+    await mt5.demoPasswords(login, mt5Actions.strongPassword(12), mt5Actions.strongPassword(11)); // the old user can't log in any more
+    await mt5.demoUpdate(login, { name: "Free demo", email: "", phone: "", comment: "ABSEL DEMO FREE" });
+    store.transaction(() => crm.demoFreed(login, { ok: true, wiped }));
+  } catch (e) { store.transaction(() => crm.demoFreed(login, { ok: false, error: e.message })); }
+  mt5LogFlush(null);
+}
+let lastDemoSweep = 0;
 // Bonus credit taken back after a withdrawal: queued by the core, sent here one by one (also every 30 seconds)
 let moneyDraining = false;
 async function drainMoney() {
