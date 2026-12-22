@@ -21,4 +21,12 @@ ok(/border-left:4px/.test(ex.html) && ex.html.includes(">Eligibility<") && !ex.h
 ok(ex.text.includes("TERMS AND CONDITIONS") && !ex.text.includes("{{/terms}}"), "plain-text part is clean");
 const t = renderEmail({ subject: "s", body: "Hi,\n\nT&Cs\n1. <b>x</b> https://x.test/terms." }, S);
 ok(t.html.includes("&lt;b&gt;") && t.html.includes('href="https://x.test/terms"'), "escaped, links kept");
+// forgiving headings
+const hasBox = b => /border-left:4px/.test(renderEmail({ subject: "s", body: b + "\n\nThe X team" }, S).html);
+for (const h of ["*Terms & Conditions*", "TERMS AND CONDITIONS:-", "T&C (Joining bonus)", "Bonus terms:", "TnC", "📌 Terms and Conditions", "Terms & Condition", "**T&Cs apply:**", "Terms of the campaign"])
+  ok(hasBox("Hi,\n\nBonus added.\n\n" + h + "\n1. One per client\n2. No withdrawal"), "heading: " + h);
+ok(hasBox("Hi,\n\nTerms & Conditions: One bonus per client and no withdrawal of credit.\nAbuse cancels the bonus."), "heading with first point on the same line");
+ok(!hasBox("Hi,\n\nTerms and conditions apply to all bonuses we offer."), "sentence is not a heading");
+ok(!hasBox("Hi,\n\nBonus added. T&C apply"), "lone T&C apply line is not a box");
+ok(hasBox("Hi,\n\nTerms and Conditions\n\n(1) One per client\n(2) No withdrawal\ni) Abuse cancels"), "blank line after heading, (1) and i) points");
 console.log(`✔ email T&C box: ${n} checks passed`);
