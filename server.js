@@ -95,7 +95,7 @@ async function boot() {
   // Re-queue anything left unsent by a previous run
   store.all("messages").filter(m => m.status === "queued").sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(m => sendQueue.push(m));
 
-  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
+  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastFx > 3600e3) { lastFx = Date.now(); refreshFx().catch(() => {}); } if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
   setTimeout(() => { store.transaction(() => crm.tick()); drainQueue(); }, 3000).unref();
   startTimers();
   startMt5();
@@ -366,6 +366,7 @@ const ASYNC_RPC = {
     return Object.assign(out, { password: res.password, investor: res.investor, pw_verified: res.pw_verified, reused: !!op.reuse });
   },
   listSalesDemos: u => crm.listSalesDemos(u),
+  async refreshFxNow(u) { if (u.role !== "admin" && u.role !== "operations") throw new CrmError("Only operations or an admin can do this.", 403); try { await refreshFx(); } catch (e) { throw new CrmError("Couldn't read the market rate: " + e.message + ". The last rate is kept; you can set a manual rate."); } return crm.getSettings().portal.fx; },
   async demoFreeNow(u, login) { store.transaction(() => crm.demoFreeNow(u, login)); await freeDemo(String(login)); return crm.listSalesDemos(u).rows.find(z => z.login === String(login)); },
   async demoCheckNow(u) { crm.listSalesDemos(u); if (!["admin", "operations", "manager"].includes(u.role)) throw new CrmError("Only managers or operations can do this.", 403); await demoSweep(); return crm.listSalesDemos(u); },
   mt5MoneyManualDone: (u, id, note) => store.transaction(() => crm.mt5MoneyManualDone(u, id, note)),
@@ -718,6 +719,10 @@ async function freeDemo(login) {
   mt5LogFlush(null);
 }
 let lastDemoSweep = 0;
+// USD → INR for UPI / Offline / Local bank: refreshed at start and every hour; the last good rate is kept if a refresh fails
+const fx = require("./lib/fx.js");
+let lastFx = 0;
+async function refreshFx() { try { const r = process.env.FX_OFFLINE === "1" ? null : await fx.usdInr(); if (r) store.transaction(() => crm.setFxAuto(r.rate, r.source)); return r; } catch (e) { console.error("INR rate:", e.message); throw e; } }
 // Bonus credit taken back after a withdrawal: queued by the core, sent here one by one (also every 30 seconds)
 let moneyDraining = false;
 async function drainMoney() {

@@ -45,6 +45,17 @@
   function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 3600); }
   const fld = (label, inner, cls = "") => `<label class="fld ${cls}"><span>${esc(label)}</span>${inner}</label>`;
   const inp = (name, val = "", attrs = "") => `<input class="in" name="${name}" value="${esc(val)}" ${attrs}>`;
+  // UPI / Offline / Local bank: the method's own fields (from the server), checked as the client types
+  const methodFields = (list, vals = {}) => `<div class="grid2">${(list || []).map(f => fld(f.label + (f.req ? "" : ""), inp("f_" + f.k, f.same ? "" : (vals[f.k] || ""), `data-f="${esc(f.k)}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ""} ${f.inputmode ? `inputmode="${esc(f.inputmode)}"` : ""} ${f.upper ? 'class="in up"' : ""} autocomplete="off"`).replace('class="in" name="f_' + f.k + '" value', f.upper ? 'class="in up" name="f_' + f.k + '" value' : 'class="in" name="f_' + f.k + '" value').replace(' class="in up" autocomplete', ' autocomplete') + `<small class="ferr" data-ferr="${esc(f.k)}" hidden></small>`, f.k === "upi_id" || f.k === "bank_name" ? "full" : "")).join("")}</div>`;
+  function wireFields(box, list) {
+    (list || []).forEach(f => { const el = box.querySelector(`[data-f="${f.k}"]`), er = box.querySelector(`[data-ferr="${f.k}"]`); if (!el) return;
+      const chk = () => { let v = el.value.trim(); if (f.upper) v = v.toUpperCase(); if (f.inputmode === "numeric") v = v.replace(/[\s-]/g, "");
+        let bad = ""; if (!v) bad = f.req && el.dataset.touched ? "Required" : ""; else if (f.same) { const o = box.querySelector(`[data-f="${f.same}"]`); bad = o && o.value.replace(/[\s-]/g, "") !== v ? "Doesn't match" : ""; } else if (f.re && !new RegExp(f.re).test(v)) bad = f.ph ? "Check it: " + f.ph : "Check this";
+        er.hidden = !bad; er.textContent = bad; el.classList.toggle("bad", !!bad); return !bad; };
+      el.addEventListener("blur", () => { el.dataset.touched = "1"; chk(); }); el.addEventListener("input", () => { if (el.dataset.touched) chk(); }); });
+  }
+  const readFields = (box, list) => Object.fromEntries((list || []).map(f => [f.k, (box.querySelector(`[data-f="${f.k}"]`) || {}).value || ""]));
+  const inr = n => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
   const sel = (name, opts, val, attrs = "") => `<select class="in" name="${name}" ${attrs}>${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(val) ? "selected" : ""}>${esc(l)}</option>`; }).join("")}</select>`;
   function readForm(f) { const o = {}; $$("[name]", f).forEach(el => { if (el.type === "checkbox") o[el.name] = el.checked; else if (el.type === "radio") { if (el.checked) o[el.name] = el.value; } else if (el.type !== "file") o[el.name] = el.value; }); return o; }
   function showErr(f, e) {
@@ -336,29 +347,41 @@
           ${fld("To account", sel("account_id", accs.map(a => [a.id, accLabel(a)]), r.q.a || accs[0].id))}
           <div><h3>Payment method</h3><div class="choices">${methods.map((m, i) => `<label class="choice"><input type="radio" name="method" value="${esc(m.id)}" ${i === 0 ? "checked" : ""}><b>${esc(m.name)}</b><small>${esc(m.eta || "")}</small><span class="mono muted">Min. $${m.min || 0}${m.max ? " · max $" + m.max : ""}</span></label>`).join("")}</div></div>
           <div class="grid2">${fld("Amount (USD)", inp("amount", "", 'type="number" min="1" step="0.01" inputmode="decimal"'))}<div id="proofBox">${fld("Receipt or screenshot (optional)", '<input class="in" type="file" name="proof" accept="image/*,application/pdf">')}</div></div>
+          <p id="inrNote" class="note" hidden></p><div id="mfBox" hidden></div>
           <div id="noteBox">${fld("Note (optional)", inp("note", "", 'placeholder="e.g. sent from my Equity Bank account"'))}</div>
           <div id="billBox" class="grid2" hidden><p class="full muted" style="font-size:13px">Billing address of the card (as on your bank statement)</p>${fld("Address", inp("address1", me.client.address || "", 'autocomplete="address-line1"'), "full")}${fld("City", inp("city", me.client.city || "", 'autocomplete="address-level2"'))}${fld("Postcode (optional)", inp("postcode", me.client.postcode || "", 'autocomplete="postal-code"'))}<p class="full note" id="fxNote" hidden></p></div>
           <p class="form-err" hidden></p><button class="btn pri" type="submit" id="depBtn">I've paid: notify the team</button>
         </section><aside class="card" style="display:grid;gap:12px"><h3>How to pay</h3><div id="ins"></div><p class="muted" style="font-size:13px">Deposits are free. Pay from an account in your own name; third-party payments are returned. We credit your MT5 account as soon as the payment is confirmed.</p></aside></form>`;
-      const ins = () => { const m = methods.find(x => x.id === ($("input[name=method]:checked") || {}).value) || methods[0];
-        $("#proofBox").hidden = $("#noteBox").hidden = !!m.gateway; $("#billBox").hidden = m.gateway !== "cyrafa"; fx();
+      const MF = me.config.method_fields || {}, rate = me.config.fx;
+      const curM = () => methods.find(x => x.id === ($("input[name=method]:checked") || {}).value) || methods[0];
+      const inrLine = () => { const m = curM(), n = $("#inrNote"), a = Number(($("[name=amount]") || {}).value) || 0; if (m.currency !== "INR") { n.hidden = true; return; } n.hidden = false;
+        n.innerHTML = !rate ? "The INR rate isn't available right now. Please try again later." : a ? `You pay <b>${inr(Math.round(a * rate.deposit * 100) / 100)}</b> for ${money(a)} · 1 USD = ${inr(rate.deposit)}` : `1 USD = ${inr(rate.deposit)}. Enter the amount in USD to see what you pay in rupees.`; };
+      const ins = () => { const m = curM(), fl = (MF[m.kind] || {}).deposit;
+        $("#mfBox").hidden = !fl; if (fl) { $("#mfBox").innerHTML = methodFields(fl, (me.config.last_payout || {})[m.kind] || (m.kind === "offline" ? { name: me.client.first_name + " " + me.client.last_name, city: me.client.city || "" } : {})); wireFields($("#mfBox"), fl); }
+        $("#noteBox").hidden = !!fl; inrLine();
+        { const pl = $("#proofBox span"); if (pl) pl.textContent = m.kind === "upi" ? "Payment screenshot (required)" : "Receipt or screenshot (optional)"; }
+        $("#proofBox").hidden = !!m.gateway; if (m.gateway) $("#noteBox").hidden = true; $("#billBox").hidden = m.gateway !== "cyrafa"; fx();
+        if (m.kind === "upi") { const amt = Number(($("[name=amount]") || {}).value) || 0, link = m.upi_id ? `upi://pay?pa=${encodeURIComponent(m.upi_id)}&pn=${encodeURIComponent(me.config.brand || "Absel Global")}&cu=INR${amt && rate ? "&am=" + (Math.round(amt * rate.deposit * 100) / 100).toFixed(2) : ""}` : "";
+          $("#ins").innerHTML = `<b>${esc(m.name)}</b>${m.upi_id ? `<div class="instr" style="margin-top:8px">Pay to UPI ID <b class="mono">${esc(m.upi_id)}</b> <button type="button" class="btn sm" id="cpUpi">Copy</button></div>` : ""}${m.qr ? `<div style="margin-top:10px"><p class="muted" style="font-size:13px;margin:0 0 6px">Scan with any UPI app, or download the QR and open it from your UPI app's "Scan from gallery".</p><img src="${esc(m.qr)}" alt="UPI QR code" style="width:200px;max-width:100%;border-radius:8px;border:1px solid var(--line);display:block"><a class="btn sm" style="margin-top:8px;display:inline-block" href="${esc(m.qr)}" download="${esc((me.config.brand || "Absel Global").replace(/[^A-Za-z0-9]+/g, "-"))}-UPI-QR.${/^data:image\/jpe?g/.test(m.qr) ? "jpg" : /^data:image\/webp/.test(m.qr) ? "webp" : "png"}">Download QR</a></div>` : ""}${link ? `<a class="btn pri block" style="margin-top:10px" href="${esc(link)}">Open my UPI app</a>` : ""}${m.instructions ? `<p class="muted" style="font-size:13px;margin-top:8px">${esc(m.instructions)}</p>` : ""}<p class="muted" style="font-size:13px">Pay from a UPI ID in your own name.</p>`;
+          const cp = $("#cpUpi"); if (cp) cp.addEventListener("click", () => navigator.clipboard.writeText(m.upi_id).then(() => toast("UPI ID copied"))); return; }
         $("#depBtn").textContent = m.gateway === "cyrafa" ? "Continue to secure card payment" : m.gateway ? "Continue to payment" : "I've paid: notify the team";
         if (m.gateway === "cyrafa") { $("#ins").innerHTML = `<b>${esc(m.name)}</b><div class="note" style="margin-top:8px">You'll pay on our card partner's secure page with 3-D Secure from your bank. We never see your card number. Your account is credited after the payment is confirmed.</div><p class="muted" style="font-size:13px;margin-top:8px">Use a card in your own name. Payments from other people's cards are refunded.</p>`; return; }
         if (m.gateway) { $("#ins").innerHTML = `<b>${esc(m.name)}</b><div class="note" style="margin-top:8px">You'll get a payment address and a secure payment page for this deposit. We confirm it automatically when it arrives on the blockchain, usually within minutes. No receipt needed.</div><p class="muted" style="font-size:13px;margin-top:8px">Send exactly the amount shown, on the network shown. Sending another coin or network can lose the funds.</p>`; return; }
         $("#ins").innerHTML = `<b>${esc(m.name)}</b>${m.instructions ? `<div class="instr" style="margin-top:8px">${esc(m.instructions)}</div>` : ""}${m.link ? `<a class="btn pri block" style="margin-top:10px" href="${esc(m.link)}" target="_blank" rel="noopener">Open secure payment page</a>` : ""}<p class="muted" style="font-size:13px;margin-top:8px">Put your registered email <b>${esc(me.client.email)}</b> in the payment reference so we can match it.</p>`; };
       const card = me.config.card;
       function fx() { const n = $("#fxNote"); if (!n) return; const a = Number(($("[name=amount]") || {}).value) || 0; if (!card || card.currency === "USD" || !a) { n.hidden = true; return; } n.hidden = false; n.textContent = `Your card is charged in ${card.currency}: ${card.currency} ${(Math.round(a * card.rate * 100) / 100).toFixed(2)} for $${a.toFixed(2)} (${card.rate} ${card.currency} per $1). Your bank may add its own currency fee.`; }
-      $("[name=amount]").addEventListener("input", fx);
+      $("[name=amount]").addEventListener("input", () => { fx(); inrLine(); if (curM().kind === "upi") ins(); });
       $$("input[name=method]").forEach(x => x.addEventListener("change", ins)); ins();
       onSubmit($("#f"), async (v, f) => {
         const proof = f.proof.files[0] ? await readFile(f.proof.files[0]) : null;
-        const p = await rpc("deposit", { account_id: v.account_id, method: v.method, amount: v.amount, note: v.note, proof, billing: { address1: v.address1, city: v.city, postcode: v.postcode } });
+        const fl = (MF[curM().kind] || {}).deposit;
+        const p = await rpc("deposit", { account_id: v.account_id, method: v.method, amount: v.amount, note: v.note, proof, fields: fl ? readFields($("#mfBox"), fl) : undefined, billing: { address1: v.address1, city: v.city, postcode: v.postcode } });
         if (p.gateway && p.gateway.provider === "cyrafa") {
           if (window.PORTAL_DEMO && window.PORTAL_API && window.PORTAL_API.simulateCard) return demoCheckout(p);
           if (p.gateway.payment_page) { toast("Opening the secure payment page…"); location.href = p.gateway.payment_page; } return;
         }
         if (p.gateway) { await reload(); go("history"); payModal(p); return; }
-        await reload(); go("history"); modal("Deposit request sent", `<p>Reference <b class="mono">${esc(p.reference)}</b> · ${money(p.amount)} by ${esc(p.method_name)}.</p><p class="muted">We'll credit your account as soon as the payment arrives and email you when it's done.</p>`);
+        await reload(); go("history"); modal("Deposit request sent", `<p>Reference <b class="mono">${esc(p.reference)}</b> · ${money(p.amount)} by ${esc(p.method_name)}${p.fx ? ` (${inr(p.fx.local_amount)})` : ""}.</p><p class="muted">We'll credit your account as soon as the payment arrives and email you when it's done.</p>`);
       });
     },
   };
@@ -424,12 +447,20 @@
           ${fld("From account", sel("account_id", accs.map(a => [a.id, accLabel(a)]), r.q.a || accs[0].id, 'id="wa"'))}
           <div><h3>Send to</h3><div class="choices">${methods.map((m, i) => `<label class="choice"><input type="radio" name="method" value="${esc(m.id)}" data-kind="${esc(m.kind)}" ${i === 0 ? "checked" : ""}><b>${esc(m.name)}</b><small>${esc(m.eta || "")}</small></label>`).join("")}</div></div>
           ${fld("Amount (USD)", inp("amount", "", 'type="number" min="1" step="0.01" inputmode="decimal"'))}
-          ${fld("Payment details", '<textarea class="in" name="details" id="wd"></textarea>')}
+          <p id="inrNote" class="note" hidden></p><div id="mfBox" hidden></div>
+          <div id="detBox">${fld("Payment details", '<textarea class="in" name="details" id="wd"></textarea>')}</div>
           <p class="form-err" hidden></p><button class="btn pri" type="submit">Request withdrawal</button>
         </section><aside class="card" style="display:grid;gap:10px"><h3>Before you withdraw</h3><p id="avail" class="note"></p><p class="muted" style="font-size:13.5px">Withdrawals go back to the method you deposited with, in your own name. Make sure the money isn't needed as margin for open trades. We process requests on business days and email you the reference when it's sent.</p></aside></form>`;
-      const upd = () => { const kind = ($("input[name=method]:checked") || {}).dataset.kind; $("#wd").placeholder = ph[kind] || ph.other; const a = accs.find(x => x.id === $("#wa").value); $("#avail").innerHTML = a && a.balance_at ? `Balance on ${esc(a.login)}: <b>${money(a.balance)}</b> (updated ${fDT(a.balance_at)}). Requests in progress are held from this.` : "Check your free margin in MT5 before you request."; };
-      $$("input[name=method]").forEach(x => x.addEventListener("change", upd)); $("#wa").addEventListener("change", upd); upd();
-      onSubmit($("#f"), async v => { const p = await rpc("withdraw", v); await reload(); go("history"); modal("Withdrawal requested", `<p>Reference <b class="mono">${esc(p.reference)}</b> · ${money(p.amount)}.</p><p class="muted">Our team checks it and sends the payment. You'll get an email with the payment reference.</p>`); });
+      const MF = me.config.method_fields || {}, rate = me.config.fx, curM = () => methods.find(x => x.id === ($("input[name=method]:checked") || {}).value) || methods[0];
+      const inrLine = () => { const m = curM(), n = $("#inrNote"), a = Number(($("[name=amount]") || {}).value) || 0; if (m.currency !== "INR") { n.hidden = true; return; } n.hidden = false;
+        n.innerHTML = !rate ? "The INR rate isn't available right now. Please try again later." : a ? `You receive about <b>${inr(Math.round(a * rate.withdraw * 100) / 100)}</b> for ${money(a)} · 1 USD = ${inr(rate.withdraw)}` : `1 USD = ${inr(rate.withdraw)}. Enter the amount in USD to see what you receive in rupees.`; };
+      let lastKind = null;
+      const upd = () => { const kind = ($("input[name=method]:checked") || {}).dataset.kind; $("#wd").placeholder = ph[kind] || ph.other;
+        const fl = (MF[kind] || {}).withdraw; $("#mfBox").hidden = !fl; $("#detBox").hidden = !!fl;
+        if (fl && lastKind !== kind) { $("#mfBox").innerHTML = methodFields(fl, (me.config.last_payout || {})[kind] || (kind === "offline" ? { name: me.client.first_name + " " + me.client.last_name, city: me.client.city || "" } : kind === "localbank" ? { account_name: me.client.first_name + " " + me.client.last_name } : {})); wireFields($("#mfBox"), fl); }
+        lastKind = kind; inrLine(); const a = accs.find(x => x.id === $("#wa").value); $("#avail").innerHTML = a && a.balance_at ? `Balance on ${esc(a.login)}: <b>${money(a.balance)}</b> (updated ${fDT(a.balance_at)}). Requests in progress are held from this.` : "Check your free margin in MT5 before you request."; };
+      $$("input[name=method]").forEach(x => x.addEventListener("change", upd)); $("#wa").addEventListener("change", upd); $("[name=amount]").addEventListener("input", inrLine); upd();
+      onSubmit($("#f"), async v => { const fl = (MF[curM().kind] || {}).withdraw; const p = await rpc("withdraw", fl ? { account_id: v.account_id, method: v.method, amount: v.amount, note: v.note, fields: readFields($("#mfBox"), fl) } : v); await reload(); go("history"); modal("Withdrawal requested", `<p>Reference <b class="mono">${esc(p.reference)}</b> · ${money(p.amount)}.</p><p class="muted">Our team checks it and sends the payment. You'll get an email with the payment reference.</p>`); });
     },
   };
   VIEWS.transfer = {
