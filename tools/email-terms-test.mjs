@@ -30,3 +30,17 @@ ok(!hasBox("Hi,\n\nTerms and conditions apply to all bonuses we offer."), "sente
 ok(!hasBox("Hi,\n\nBonus added. T&C apply"), "lone T&C apply line is not a box");
 ok(hasBox("Hi,\n\nTerms and Conditions\n\n(1) One per client\n(2) No withdrawal\ni) Abuse cancels"), "blank line after heading, (1) and i) points");
 console.log(`✔ email T&C box: ${n} checks passed`);
+// saving a template keeps its line breaks (they used to become spaces, so edited emails came out as one paragraph)
+{
+  const { createCRM, createMemoryStore } = require("../lib/core.js");
+  const store = createMemoryStore(); store.transaction = fn => fn();
+  const crm = createCRM({ store, hashPassword: p => "x:" + p, verifyPassword: (p, h) => h === "x:" + p, random: k => new Uint8Array(require("crypto").randomBytes(k)) });
+  const A = crm.saveUser(crm.SYSTEM, { name: "Admin", username: "admin", role: "admin", password: "Strong-pass-123", must_change_password: false });
+  const t = { id: "tpl_bonus_joining", channel: "email", name: "Bonus: joining bonus credited", subject: "Your bonus", body: "Hi {{first_name}},\n\nWelcome to {{company}}.\n\n{{button:Open the client area|https://x.test/portal/}}\n\nThe {{company}} team" };
+  const body = t.body.replace("\n\nThe {{company}} team", "") + "\r\n\r\nTerms & Conditions\r\n1. Min withdrawal $30\u2028" + "2. Valid 14 days\r\n\r\nThe {{company}} team";
+  const saved = crm.saveTemplate(A, Object.assign({}, t, { body })).body;
+  ok(saved.includes("Hi {{first_name}},\n\nWelcome") && saved.includes("\n1. Min withdrawal $30\n2. Valid 14 days") && !saved.includes("\r"), "line breaks kept on save");
+  const html = renderEmail(crm.previewTemplate(A, { subject: t.subject, body: saved }), {}).html;
+  ok(/border-left:4px/.test(html) && html.includes(">Open the client area</a>") && html.includes(">2.<"), "saved template previews with button and terms box");
+  console.log(`✔ email T&C box + template save: ${n} checks passed`);
+}
