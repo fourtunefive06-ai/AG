@@ -1,0 +1,24 @@
+// T&C box in emails: detected by heading, numbered, ends at sign-off; emails without terms render exactly as before
+import { createRequire } from "module"; const require = createRequire(import.meta.url);
+const { renderEmail } = require("../lib/email-layout.js");
+let n = 0; const ok = (c, m) => { if (!c) { console.error("FAIL", m); process.exit(1); } n++; };
+const S = { site_url: "https://x.test" };
+const plain = "Hi A,\n\nLine one\n• a\n• b\n\n{{button:Go|https://x.test}}\n\nThe X team";
+const r0 = renderEmail({ subject: "s", body: plain }, S);
+ok(!/TERMS/i.test(r0.html), "no terms box without a heading");
+ok(r0.html.includes("<ul") && r0.html.includes(">Go</a>"), "plain body unchanged");
+const mid = renderEmail({ subject: "s", body: "Hi,\n\nT&C apply to this offer, see the site.\n\nThe X team" }, S);
+ok(!/border-left:4px/.test(mid.html), "T&C mentioned in a sentence is not a box");
+const body = "Hi A,\n\nBonus added.\n\nTerms & Conditions:\n1. One per client.\n2) Credit can't be withdrawn,\nonly used for trading.\n- Abuse cancels it.\n\nThe X team";
+const r = renderEmail({ subject: "s", body }, S);
+ok(/border-left:4px/.test(r.html) && r.html.includes(">Terms &amp; Conditions<"), "box with heading");
+ok(r.html.includes(">1.<") && r.html.includes(">2.<") && r.html.includes(">3.<"), "numbered points (auto number for dash)");
+ok(r.html.includes("Credit can&#39;t be withdrawn,<br>only used for trading."), "continuation line joins its point");
+const box = r.html.slice(r.html.indexOf("border-left:4px")), after = box.slice(box.indexOf("</table></td></tr></table>"));
+ok(after.includes("The X team"), "sign-off stays outside the box");
+const ex = renderEmail({ subject: "s", body: "Hi,\n\n{{terms}}\nEligibility:\n1. New clients\n{{/terms}}\n\nMore text\n\nThe X team" }, S);
+ok(/border-left:4px/.test(ex.html) && ex.html.includes(">Eligibility<") && !ex.html.includes("{{"), "explicit markers + sub-heading");
+ok(ex.text.includes("TERMS AND CONDITIONS") && !ex.text.includes("{{/terms}}"), "plain-text part is clean");
+const t = renderEmail({ subject: "s", body: "Hi,\n\nT&Cs\n1. <b>x</b> https://x.test/terms." }, S);
+ok(t.html.includes("&lt;b&gt;") && t.html.includes('href="https://x.test/terms"'), "escaped, links kept");
+console.log(`✔ email T&C box: ${n} checks passed`);
