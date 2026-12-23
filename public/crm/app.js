@@ -243,7 +243,7 @@
         ["optouts", "Opt-outs & DNC", "shield", () => isMgr() || isMkt(), "", "Do-not-contact list and unsubscribes"]] }] },
     { hub: "partners", label: "Partners", icon: "handshake", groups: [{ title: "", items: [
       ["partners", "Partners", "users", () => isPartnerships() || isKyc(), "ibapps", "Introducing brokers and their applications"],
-      ["ibclose", "Month close", "check", isPartnerships, "", "Review and approve the month's commissions"],
+      ["ibclose", "Month close", "check", isPartnerships, "", "Review and approve commission (any time)"],
       ["ibplans", "Commission plans", "target", isPartnerships, "", "Per-lot rates, overrides and CPA"],
       ["ibreport", "IB report", "chart", isPartnerships, "", "Partner clients, lots, commission and payouts"]] }] },
     { hub: "insights", label: "Insights", icon: "pie", groups: [

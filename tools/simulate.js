@@ -18,6 +18,7 @@ const crm = createCRM({ store, now: () => new Date(T), random: n => new Uint8Arr
 const setTimeout0 = [];
 const flushQueue = () => { while (setTimeout0.length) { const m = setTimeout0.shift(); { const okSend = chance(0.94); crm.markMessage(m.id, okSend ? "simulated" : "failed", okSend ? {} : { error: "Simulated provider error" }); } } };
 crm.ensureDefaults();
+{ const st = store.get("settings", "main"); st.ib = Object.assign({}, st.ib, { run_mode: "live" }); store.put("settings", st); } // the simulation checks IB commission trade by trade; the daily 3 AM run has its own test
 
 /* ---------- team ---------- */
 const ADMIN = crm.saveUser(crm.SYSTEM, { name: "Alex Morgan", username: "admin", role: "admin", email: "admin@abselglobal.com", accepts_leads: false, password: "demo-pass-123", must_change_password: false });
@@ -709,7 +710,7 @@ console.log("✔ all checks passed");
   // month close
   const period = short.period, rv = crm.ibMonthReview(PT, { period });
   assert(rv.closable && rv.rows.some(r => r.partner_id === ps1.id && r.pending_amount === 17.5 && r.held === 2), "month review per IB (held: the short trade and the own-account trade)");
-  assert.throws(() => crm.ibApprovePeriod(PT, ps1.id, rv.current), /ended/);
+  assert.throws(() => crm.ibApprovePeriod(PT, ps1.id, "2099-01"), /this month or an earlier/); // Dec 23: any month up to the current one can be approved
   crm.ibLineAction(PT, short.id, "release", "Scalping allowed for this client after review");
   crm.ibAdjust(PT, ps1.id, 40, "Marketing contribution", period);
   assert.throws(() => crm.ibLineAction(PT, short.id, "hold", ""), /reason/);
