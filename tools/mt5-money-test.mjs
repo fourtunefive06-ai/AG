@@ -66,6 +66,8 @@ try {
   const ask = (who, d) => who("mt5MoneyRequest", Object.assign({ account_id: "ACC1", type: "balance", direction: "in", amount: 100, reason: "Compensation for slippage" }, d));
   // every manual operation: request → emailed code → confirm (the test server has no email, so it hands the code back)
   const req = async (who, d) => { const r0 = await ask(who, d); if (r0.status !== 200) return r0; return who("mt5MoneyConfirmOtp", r0.r.money.id, r0.r.dev_code); };
+  // balance in/out needs two different admins (Dec 23): the code, then admin approvals until it is sent
+  const full = async (who, d) => { let r = await req(who, d); for (const adm of [admin, admin2]) { if (!(r.r && r.r.waiting)) break; const r2 = await adm("mt5MoneyApprove", r.r.money.id); if (r2.status === 200) r = r2; } return r; };
 
   /* ---------- 2. switched off by default; only an admin switches it on ---------- */
   let r = await req(ops, {});
@@ -98,17 +100,24 @@ try {
   r = await ops("mt5MoneyConfirmOtp", c1.money.id, c1.dev_code);
   ok(r.status === 422 && acc(logins[0]).Balance === 0, "the right code after the cancel does nothing");
   r = await req(ops, {});
-  ok(r.status === 200 && r.r.ok && r.r.money.status === "done" && r.r.money.ticket && acc(logins[0]).Balance === 100, "operations: $100 balance in, under the limit → posted in MT5 straight away with the deal ticket");
+  ok(r.status === 200 && r.r.waiting && r.r.money.status === "awaiting_approval" && r.r.money.admins_needed === 2 && acc(logins[0]).Balance === 0, "operations: $100 balance in → after the code it waits for two admins, nothing sent");
+  const b1 = r.r.money.id;
+  r = await admin("mt5MoneyApprove", b1);
+  ok(r.status === 200 && r.r.waiting && r.r.money.admins_so_far === 1 && acc(logins[0]).Balance === 0, "first admin approves: still waiting, nothing sent");
+  r = await admin("mt5MoneyApprove", b1);
+  ok(r.status !== 200 && acc(logins[0]).Balance === 0, "the same admin can't approve twice");
+  r = await admin2("mt5MoneyApprove", b1);
+  ok(r.status === 200 && r.r.ok && r.r.money.status === "done" && r.r.money.ticket && acc(logins[0]).Balance === 100, "second admin approves → posted in MT5 with the deal ticket");
   ok(/^ADJ MO/.test(moneyCalls().at(-1).query.comment) && moneyCalls().at(-1).query.type === "2", "sent as a balance deal (type 2) with a unique ADJ comment");
   r = await ask(ops, {});
   ok(r.status === 422 && /Yes, this is a second one/.test(r.body.error) && acc(logins[0]).Balance === 100, "the same operation twice within 2 minutes is stopped as a likely double click");
-  r = await req(ops, { confirm_repeat: true });
+  r = await full(ops, { confirm_repeat: true });
   ok(r.status === 200 && acc(logins[0]).Balance === 200, "…and goes through when the person confirms it is a second one");
   r = await req(ops, { type: "credit", amount: 50, tell_client: true });
   ok(r.r.ok && acc(logins[0]).Credit === 50 && acc(logins[0]).Balance === 200 && moneyCalls().at(-1).query.type === "3" && /^CREDIT MO/.test(moneyCalls().at(-1).query.comment), "credit in: type 3, the balance isn't touched");
   r = await req(ops, { type: "credit", direction: "out", amount: 20 });
   ok(r.r.ok && acc(logins[0]).Credit === 30, "credit out");
-  r = await req(ops, { direction: "out", amount: 400 });
+  r = await full(ops, { direction: "out", amount: 400 });
   ok(r.status === 200 && r.r.ok === false && /Not enough money/.test(r.r.error) && r.r.money.status === "failed" && acc(logins[0]).Balance === 200, "balance out above the free margin: MT5 refuses, shown as failed, nothing moved");
 
   // above the limit: a second admin must approve
@@ -119,8 +128,10 @@ try {
   r = await ops("mt5MoneyApprove", big);
   ok(r.status === 403, "operations can't give the second approval");
   r = await admin("mt5MoneyApprove", big);
-  ok(r.status === 200 && r.r.ok && acc(logins[0]).Balance === 950, "a different admin approves → posted in MT5");
-  r = await admin("mt5MoneyApprove", big);
+  ok(r.status === 200 && r.r.waiting && acc(logins[0]).Balance === 200, "one admin approves: still waiting for a second admin");
+  r = await admin2("mt5MoneyApprove", big);
+  ok(r.status === 200 && r.r.ok && acc(logins[0]).Balance === 950, "a second, different admin approves → posted in MT5");
+  r = await admin2("mt5MoneyApprove", big);
   ok(r.status !== 200 && acc(logins[0]).Balance === 950, "approving again does nothing");
   r = await req(admin, { amount: 600, reason: "Manual adjustment test" });
   ok(r.r.waiting && r.r.money.status === "awaiting_approval", "above $500: after the code it waits for a second admin");
@@ -132,11 +143,11 @@ try {
 
   // the answer is lost after MT5 applied it: found by its comment, never sent twice
   await set({ fail: { path: "/api/trade/balance", mode: "drop", times: 1 } });
-  r = await req(ops, { account_id: "ACC2", amount: 40, reason: "Lost answer test" });
+  r = await full(ops, { account_id: "ACC2", amount: 40, reason: "Lost answer test" });
   ok(r.r.ok && r.r.money.status === "done" && r.r.money.ticket && acc(logins[1]).Balance === 40, "MT5 applied it but the answer was lost: the deal is found by its comment and recorded as done");
   // MT5 errors out without applying: a clear failure; retry looks first and sends once
   await set({ fail: { path: "/api/trade/balance", mode: "error", retcode: "10 Server busy", times: 1 } });
-  r = await req(ops, { account_id: "ACC2", amount: 15, reason: "Busy server test" });
+  r = await full(ops, { account_id: "ACC2", amount: 15, reason: "Busy server test" });
   ok(r.r.ok === false && r.r.money.status === "failed" && acc(logins[1]).Balance === 40, "MT5 busy: failed, nothing moved");
   const n0 = moneyCalls().length;
   r = await ops("mt5MoneyRetry", r.r.money.id);

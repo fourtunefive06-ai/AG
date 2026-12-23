@@ -8,7 +8,7 @@
   const { isOps, isKyc } = C;
   /* MT5 password from the back office. MT5 API on: changed IN MT5 (then confirmed by MT5), optionally shown to the client once.
      MT5 API off: the old "record only" (change it in MT5 Manager first). */
-  // MT5 money: balance or credit, in or out. Above the limit a second admin approves before anything is sent.
+  // MT5 money: balance or credit, in or out. Balance always needs two admins; credit above the limit a second admin.
   C.mt5MoneyModal = (id, login, done) => {
     const lim = (meta().mt5 || {}).money_second_over || 500;
     modal({ title: "Balance / credit · " + login, submit: "Send to MT5",
@@ -16,11 +16,11 @@
         ${field("Amount (USD)", inp("amount", "", 'type="number" step="0.01" min="0.01" max="1000000" required'))}${field("Reason (kept in the audit log)", inp("reason", "", 'required minlength="5" placeholder="e.g. Compensation for slippage on ticket 123456"'), "full")}
         <label class="full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="tell_client" value="1"> Email the client about it</label>
         <label class="full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="confirm_repeat" value="1"> Yes, this is a second one (only if you just sent the same amount)</label></div>
-        <p class="muted" style="font-size:12px">A confirmation code with these details is emailed to the admin email first. After the code, up to ${money(lim)} it is posted in MT5 straight away. Above ${money(lim)} another admin must approve it first (MT5 money tab in Client money). Money out is refused by MT5 if the free margin isn't enough.</p>`,
+        <p class="muted" style="font-size:12px">A confirmation code with these details is emailed to the admin email first. After the code: <b>balance in or out always needs two different admins</b> (you count if you are an admin); credit up to ${money(lim)} is posted straight away, above ${money(lim)} another admin approves first. Approvals are in Client money → MT5 money. Money out is refused by MT5 if the free margin isn't enough.</p>`,
       onSubmit: async v => {
         const amt = Number(v.amount); if (!(amt > 0)) throw new Error("Enter the amount.");
         const word = `${v.direction === "in" ? "Add" : "Remove"} ${money(amt)} ${v.type === "credit" ? "credit" : "balance"} ${v.direction === "in" ? "to" : "from"} ${login}`;
-        if (!(await confirmBox("Check before sending", `${word}?\n\nReason: ${v.reason}${amt > lim ? "\n\nAbove " + money(lim) + ": it waits for a second admin's approval." : "\n\nThis is sent to MT5 now."}`, "Yes, send", false))) throw new Error("Not sent.");
+        if (!(await confirmBox("Check before sending", `${word}?\n\nReason: ${v.reason}${v.type === "balance" ? "\n\nBalance in or out: it waits until two different admins have approved it." : amt > lim ? "\n\nAbove " + money(lim) + ": it waits for a second admin's approval." : "\n\nThis is sent to MT5 now."}`, "Yes, send", false))) throw new Error("Not sent.");
         const r0 = await API.call("mt5MoneyRequest", { account_id: id, type: v.type, direction: v.direction, amount: amt, reason: v.reason, tell_client: !!v.tell_client, confirm_repeat: !!v.confirm_repeat });
         setTimeout(() => C.mt5OtpModal(r0, done), 50);
       } });
@@ -37,22 +37,22 @@
       onOpen: () => { const a = document.getElementById("otpAgain"); if (a) a.addEventListener("click", async e => { e.preventDefault(); try { const x = await API.call("mt5MoneyResendOtp", o.id); toast("New code sent to " + x.sent_to + (x.dev_code ? " (" + x.dev_code + ")" : "")); } catch (err) { toast(err.message); } }); },
       onSubmit: async v => {
         const r = await API.call("mt5MoneyConfirmOtp", o.id, v.code);
-        if (r.waiting) toast("Saved. Waiting for a second admin to approve"); else if (r.ok) toast(`Done in MT5 (deal #${r.money.ticket || "?"})`); else if (r.unknown) toast("MT5 didn't confirm. Use Check MT5 again in Client money → MT5 money"); else throw new Error("MT5 refused: " + (r.error || "unknown error"));
+        if (r.waiting) toast("Code confirmed. Waiting for admin approval in MT5 money"); else if (r.ok) toast(`Done in MT5 (deal #${r.money.ticket || "?"})`); else if (r.unknown) toast("MT5 didn't confirm. Use Check MT5 again in Client money → MT5 money"); else throw new Error("MT5 refused: " + (r.error || "unknown error"));
         done();
       } });
   };
   C.mt5MoneyList = async (page, alive) => {
     const d = await API.call("listMoneyOps", {}); if (!alive()) return;
-    const me = C.state.user, admin = me.role === "admin", ST = { queued: ["info", "sending"], manual: ["warn", "do in MT5 Manager"], awaiting_otp: ["warn", "waiting for the email code"], expired: ["", "code not entered"], awaiting_approval: ["warn", "needs 2nd approval"], sending: ["info", "sending"], done: ["good", "done"], failed: ["bad", "failed"], unknown: ["warn", "not confirmed"], rejected: ["", "not approved"] };
+    const me = C.state.user, admin = me.role === "admin", ST = { queued: ["info", "sending"], manual: ["warn", "do in MT5 Manager"], awaiting_otp: ["warn", "waiting for the email code"], expired: ["", "code not entered"], awaiting_approval: ["warn", "needs admin approval"], sending: ["info", "sending"], done: ["good", "done"], failed: ["bad", "failed"], unknown: ["warn", "not confirmed"], rejected: ["", "not approved"] };
     const act = o => {
       if (o.status === "manual") return `<button class="c-btn sm pri" data-mhand="${esc(o.id)}" title="MT5 money posting is off: do it in MT5 Manager, then confirm here">Done in MT5 Manager</button>`;
       if (o.status === "awaiting_otp") return o.by === me.id ? `<button class="c-btn sm pri" data-motp="${esc(o.id)}">Enter code</button>` : '<span class="muted" style="font-size:12px">waiting for the code</span>';
-      if (o.status === "awaiting_approval") return `${!o.payment_id ? `<button class="c-btn sm danger" data-mrej="${esc(o.id)}">Reject</button> ` : ""}${admin && !(o.approvals || []).some(z => z.by === me.id) ? `<button class="c-btn sm pri" data-mok="${esc(o.id)}">Approve and send</button>` : '<span class="muted" style="font-size:12px">waiting for another admin</span>'}`;
+      if (o.status === "awaiting_approval") return `${!o.payment_id ? `<button class="c-btn sm danger" data-mrej="${esc(o.id)}">Reject</button> ` : ""}${admin && !(o.approvals || []).some(z => z.by === me.id) ? `<button class="c-btn sm pri" data-mok="${esc(o.id)}">${o.admins_needed && o.admins_needed - o.admins_so_far > 1 ? "Approve (1st of 2)" : "Approve and send"}</button>` : '<span class="muted" style="font-size:12px">waiting for another admin</span>'}${o.admins_needed ? `<small class="muted" style="display:block">admin approvals: ${o.admins_so_far} of ${o.admins_needed}</small>` : ""}`;
       if (o.status === "failed") return `<button class="c-btn sm" data-mretry="${esc(o.id)}">Retry</button>`;
       if (o.status === "unknown" || o.status === "sending") return `<button class="c-btn sm pri" data-mretry="${esc(o.id)}">Check MT5 again</button>`;
       return "";
     };
-    page.querySelector("#mt5m").innerHTML = `${d.enabled ? `<div class="c-banner">Balance and credit, in and out, are sent to MT5 from here. Above ${money(d.second_over)} another admin approves first. Each operation has a unique MT5 comment, so a lost answer is resolved by finding the deal, never by sending twice.</div>` : `<div class="c-banner">MT5 money posting is off (Client area settings → MT5). Money moves in MT5 Manager.</div>`}
+    page.querySelector("#mt5m").innerHTML = `${d.enabled ? `<div class="c-banner">Balance and credit, in and out, are sent to MT5 from here. Balance in or out always needs two different admins; credit above ${money(d.second_over)} needs another admin. Each operation has a unique MT5 comment, so a lost answer is resolved by finding the deal, never by sending twice.</div>` : `<div class="c-banner">MT5 money posting is off (Client area settings → MT5). Money moves in MT5 Manager.</div>`}
       <div class="c-tbox"><div class="c-scroll"><table class="c-table" style="min-width:1000px"><thead><tr><th>When</th><th>Client / account</th><th>Operation</th><th class="r">Amount</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>
       ${d.rows.map(o => `<tr><td class="mono">${fDT(o.created_at)}<small>${esc(o.by_name)}</small></td><td>${o.client ? `<a href="${C.href("client/" + o.client.id)}"><b>${esc(o.client.name)}</b></a>` : ""}<small class="mono">${esc(o.login)}</small></td>
         <td>${esc(o.label)}<small class="mono">${esc(o.comment)}</small></td><td class="num"><b>${o.direction === "out" ? "−" : ""}${money(o.amount)}</b></td><td>${esc(o.reason || "")}${o.reject_reason ? `<small>Not approved: ${esc(o.reject_reason)}</small>` : ""}</td>
@@ -60,8 +60,9 @@
         <td class="r" style="white-space:nowrap">${isOps() ? act(o) : ""}</td></tr>`).join("")}</tbody></table></div>${d.rows.length ? "" : '<div class="c-empty"><b>No MT5 money operations yet</b></div>'}</div>`;
     const again = () => C.render();
     $$("[data-mok]").forEach(b => b.addEventListener("click", async () => { const o = d.rows.find(x => x.id === b.dataset.mok);
-      if (!(await confirmBox("Second approval", `${o.label} ${money(o.amount)} on ${o.login}${o.client ? " (" + o.client.name + ")" : ""}\nEntered by ${o.by_name}. Reason: ${o.reason}\n\nApproving sends it to MT5 now.`, "Approve and send", false))) return;
-      try { const r = await API.call("mt5MoneyApprove", o.id); toast(r.ok ? `Approved and done in MT5 (deal #${r.money.ticket || "?"})` : r.unknown ? "MT5 didn't confirm. Use Check MT5 again" : "MT5 refused: " + r.error); } catch (e) { toast(e.message); } again(); }));
+      const last = !(o.admins_needed && o.admins_needed - o.admins_so_far > 1);
+      if (!(await confirmBox("Admin approval", `${o.label} ${money(o.amount)} on ${o.login}${o.client ? " (" + o.client.name + ")" : ""}\nEntered by ${o.by_name}. Reason: ${o.reason}${o.admins_needed ? `\nAdmin approvals so far: ${o.admins_so_far} of ${o.admins_needed}` : ""}\n\n${last ? "Approving sends it to MT5 now." : "After your approval, one more admin must approve before anything is sent."}`, last ? "Approve and send" : "Approve", false))) return;
+      try { const r = await API.call("mt5MoneyApprove", o.id); toast(r.waiting ? "Approved. One more admin must approve before it is sent to MT5" : r.ok ? `Approved and done in MT5 (deal #${r.money.ticket || "?"})` : r.unknown ? "MT5 didn't confirm. Use Check MT5 again" : "MT5 refused: " + r.error); } catch (e) { toast(e.message); } again(); }));
     $$("[data-mhand]").forEach(b => b.addEventListener("click", () => { const o = d.rows.find(x => x.id === b.dataset.mhand); modal({ title: "Done in MT5 Manager", submit: "Confirm",
       body: `<p>${esc(o.label)}: ${o.direction === "out" ? "−" : ""}${money(o.amount)} credit on <span class="mono">${esc(o.login)}</span></p><p class="muted">${esc(o.reason)}</p>${field("Note (optional, e.g. MT5 deal number)", inp("note", ""), "full")}`,
       onSubmit: async v => { await API.call("mt5MoneyManualDone", o.id, v.note); toast("Marked done"); again(); } }); }));

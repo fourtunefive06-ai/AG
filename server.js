@@ -387,7 +387,7 @@ const ASYNC_RPC = {
   async mt5MoneyRequest(u, d) { const r = store.transaction(() => crm.mt5MoneyRequest(u, d)); const dev = await sendMoneyOtp(r.otp); return { ok: true, needs_code: true, sent_to: maskEmail(r.otp.to), dev_code: dev || undefined, money: r.money }; },
   async mt5MoneyResendOtp(u, id) { const r = store.transaction(() => crm.mt5MoneyResendOtp(u, id)); const dev = await sendMoneyOtp(r.otp); return { ok: true, sent_to: maskEmail(r.otp.to), dev_code: dev || undefined }; },
   async mt5MoneyConfirmOtp(u, id, code) { const r = store.transaction(() => crm.mt5MoneyConfirmOtp(u, id, code)); if (!r.op) return { ok: true, waiting: true, money: r.money }; const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
-  async mt5MoneyApprove(u, id) { const r = store.transaction(() => crm.mt5MoneyApprove(u, id)); const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
+  async mt5MoneyApprove(u, id) { const r = store.transaction(() => crm.mt5MoneyApprove(u, id)); if (!r.op) return { ok: true, waiting: true, money: r.money }; const out = await mt5Run(r.op, r.money, "money", u); return { ok: out.ok, unknown: out.unknown, error: out.error, money: out.money }; },
   // Joining bonus campaigns: approving claims posts the credit in MT5, one after another
   listBonusCampaigns: u => crm.listBonusCampaigns(u), listBonusClaims: (u, f) => crm.listBonusClaims(u, f),
   saveBonusCampaign: (u, d) => store.transaction(() => crm.saveBonusCampaign(u, d)), scanBonusCampaign: (u, id) => store.transaction(() => crm.scanBonusCampaign(u, id)),
