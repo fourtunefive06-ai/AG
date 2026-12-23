@@ -159,11 +159,14 @@ try {
   await sync();
   const w2 = crm.portalWithdraw(A.C, { account_id: acc.id, method: "bank", amount: 3000, details: "Bank KCB 123" });
   r = crm.decidePayment(OPS, w2.id, "approve"); if (r.op) await execute(ctx, r.op); await drain();
-  ok(bal().Credit === 0 && bal().Balance === 2800, "withdrawal $3,000 with $1,450 bonus left: all $1,450 credit taken back, never more");
+  // oldest first: FTD $300 left covers $300 → $300; next $2,700 × 30% → the $150 bonus all ($150 covers $500); next $2,200 × 30% = $660
+  ok(bal().Credit === 340 && bal().Balance === 2800, "withdrawal $3,000: FTD $300 (100%) + $150 deposit bonus (30%) + $660 of the next (30%) = $1,110 taken back, balance only −$3,000");
+  const b2 = store.all("mt5_ops").filter(o => o.bonus_back).pop();
+  ok(b2.amount === 1110 && b2.from.length === 3 && b2.from.map(f => f.amount).join() === "300,150,660" && /FTD bonus \$300 \(100%\)/.test(b2.reason), "split per bonus, oldest first, with the reason written out");
   await sync();
   const w3 = crm.portalWithdraw(A.C, { account_id: acc.id, method: "bank", amount: 100, details: "Bank KCB 123" });
   r = crm.decidePayment(OPS, w3.id, "approve"); if (r.op) await execute(ctx, r.op); await drain();
-  ok(store.all("mt5_ops").filter(o => o.bonus_back).length === 2 && bal().Balance === 2700, "no bonus left: the next withdrawal takes nothing back");
+  ok(bal().Credit === 310 && bal().Balance === 2700, "withdrawal $100 with only a 30% bonus left: $30 credit taken back");
   throws(() => crm.portalWithdraw(A.C, { account_id: acc.id, method: "bank", amount: 999999, details: "x" }), /available balance/, "credit can never be withdrawn: the limit is the balance");
   const camps = crm.listBonusCampaigns(MM).rows;
   ok(camps.find(c => c.id === ftd.id).taken_back === 1000 && camps.find(c => c.id === red.id).taken_back > 0, "campaigns show how much was taken back");
@@ -177,8 +180,55 @@ try {
   ok(!store.all("mt5_ops").some(o => o.bonus_back && o.wd_payment_id === w4.id), "posting off: nothing is taken back at approval (the money hasn't left yet)");
   crm.decidePayment(OPS, w4.id, "complete", { reference: "SWIFT-4", no_match_reason: "Debited in MT5 Manager, deal not synced yet" });
   const man = store.all("mt5_ops").find(o => o.bonus_back && o.wd_payment_id === w4.id);
-  ok(man && man.status === "manual" && man.amount === 50 && crm.takeQueuedMoney().length === 0, "…when it is completed, a “do in MT5 Manager” take-back is listed, nothing sent");
+  ok(man && man.status === "manual" && man.amount === 15 && crm.takeQueuedMoney().length === 0, "…when it is completed, a “do in MT5 Manager” take-back is listed, nothing sent");
   crm.mt5MoneyManualDone(OPS, man.id, "deal 123");
   ok(store.get("mt5_ops", man.id).status === "done", "operations marks it done");
+
+  // Dec 23 rules, worked out on the plan (no MT5 needed): joining bonus all at once; FTD/deposit by %, down to $0, never real money
+  {
+    const J = await client("Joel"), jacc = J.acc;
+    const join = crm.saveBonusCampaign(MM, { kind: "joining", name: "Welcome $500", amount: 500, status: "active" });
+    const put = (camp, amt, pct, t) => store.put("mt5_ops", { id: "MOT" + t, kind: "money", account_id: jacc.id, client_id: jacc.client_id, login: jacc.login, campaign_id: camp.id, amount: amt, percent: pct, status: "done", created_at: "2026-12-0" + t + "T10:00:00Z", finished_at: "2026-12-0" + t + "T10:00:00Z" });
+    put(join, 500, 0, 1);
+    let plan = crm.bonusBackPlan(jacc.id, 80, null);
+    ok(plan.length === 1 && plan[0].amount === 500 && plan[0].kind === "joining", "joining bonus only: a $80 withdrawal removes the whole $500");
+    put(ftd, 1000, 100, 2); put(red, 150, 30, 3);
+    plan = crm.bonusBackPlan(jacc.id, 400, null);
+    ok(plan.map(f => f.kind + ":" + f.amount).join() === "joining:500,ftd:400", "joining + FTD: joining all, FTD $400 × 100%");
+    ok(crm.bonusBackPlan(jacc.id, 400, 600).map(f => f.amount).join() === "500,100", "never more than the credit MT5 shows");
+    store.put("mt5_ops", { id: "MOTB", kind: "money", bonus_back: true, account_id: jacc.id, status: "done", amount: 1200, from: [{ op_id: "MOT1", amount: 500 }, { op_id: "MOT2", amount: 700 }] });
+    plan = crm.bonusBackPlan(jacc.id, 500, null);
+    ok(plan.map(f => f.kind + ":" + f.amount).join() === "ftd:300,redeposit:60", "FTD $300 left covers $300; the other $200 × 30% = $60 from the deposit bonus");
+    store.put("mt5_ops", { id: "MOTC", kind: "money", bonus_back: true, account_id: jacc.id, status: "done", amount: 450, from: [{ op_id: "MOT2", amount: 300 }, { op_id: "MOT3", amount: 150 }] });
+    ok(crm.bonusBackPlan(jacc.id, 1000, null).length === 0, "all bonuses at $0: nothing more is taken");
+  }
+
+  // credit expiry per campaign: never by default; after N days; on a date
+  {
+    ok(ftd.expiry_mode === "never" || crm.listBonusCampaigns(MM).rows.find(c => c.id === ftd.id).expiry_mode === "never", "expiry is Never by default");
+    throws(() => crm.saveBonusCampaign(MM, { kind: "joining", name: "Bad", amount: 10, expiry_mode: "days", expiry_days: 0 }), /how many days/, "days must be 1 or more");
+    throws(() => crm.saveBonusCampaign(MM, { kind: "joining", name: "Bad", amount: 10, expiry_mode: "date" }), /date the credit expires/, "a date is needed");
+    const K = await client("Kiran"), kacc = K.acc; store.put("accounts", Object.assign(store.get("accounts", kacc.id), { credit: 260 }));
+    const j14 = crm.saveBonusCampaign(MM, { kind: "joining", name: "Welcome 14 days", amount: 200, status: "active", expiry_mode: "days", expiry_days: 14 });
+    ok(/14 days after it is credited/.test(crm.listBonusCampaigns(MM).rows.find(c => c.id === j14.id).expiry_text), "the list shows when the credit expires");
+    const t0 = new Date(T).toISOString();
+    store.put("mt5_ops", { id: "MOK1", kind: "money", account_id: kacc.id, client_id: kacc.client_id, login: kacc.login, campaign_id: j14.id, amount: 200, status: "done", created_at: t0, finished_at: t0 });
+    store.put("mt5_ops", { id: "MOK2", kind: "money", account_id: kacc.id, client_id: kacc.client_id, login: kacc.login, campaign_id: red.id, amount: 60, percent: 30, status: "done", created_at: t0, finished_at: t0 });
+    ok(crm.expireBonuses().length === 0, "not expired yet: nothing happens");
+    T += 15 * 864e5;
+    let ex = crm.expireBonuses();
+    ok(ex.length === 1 && ex[0].amount === 200 && ex[0].expiry && /^BONUSEXP /.test(ex[0].comment) && ex[0].from.length === 1 && ex[0].from[0].op_id === "MOK1", "after 14 days: the $200 joining credit is removed; the never-expiring deposit bonus stays");
+    ok(crm.expireBonuses().length === 0, "while that removal is in progress, nothing is added twice");
+    store.put("mt5_ops", Object.assign(store.get("mt5_ops", ex[0].id), { status: "done", finished_at: new Date(T).toISOString() }));
+    ok(crm.expireBonuses().length === 0, "after it is done, nothing more to expire");
+    // on a date, and MT5 shows less credit than the bonus left (lost in trading): only what MT5 has is removed
+    const dd = crm.saveBonusCampaign(MM, { kind: "redeposit", name: "Xmas 30%", percent: 30, max_per_deposit: 1000, status: "active", expiry_mode: "date", expiry_date: new Date(T + 2 * 864e5).toISOString().slice(0, 10) });
+    store.put("mt5_ops", { id: "MOK3", kind: "money", account_id: kacc.id, client_id: kacc.client_id, login: kacc.login, campaign_id: dd.id, amount: 300, percent: 30, status: "done", created_at: t0, finished_at: t0 });
+    store.put("accounts", Object.assign(store.get("accounts", kacc.id), { credit: 100 }));
+    ok(crm.expireBonuses().length === 0, "before the date: nothing");
+    T += 3 * 864e5;
+    ex = crm.expireBonuses();
+    ok(ex.length === 1 && ex[0].amount === 100 && ex[0].from[0].op_id === "MOK3", "on the date: removes what is left, but never more than the $100 credit MT5 shows");
+  }
 } finally { await mock.close(); }
 console.log(`✔ December 20: ${passed} checks passed (follow-up reminders, Not interested bucket and comeback, leverage 1:500, report recipients, FTD and Deposit bonus with take-back)`);

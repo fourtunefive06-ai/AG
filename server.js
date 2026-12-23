@@ -95,7 +95,7 @@ async function boot() {
   // Re-queue anything left unsent by a previous run
   store.all("messages").filter(m => m.status === "queued").sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(m => sendQueue.push(m));
 
-  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastFx > 3600e3) { lastFx = Date.now(); refreshFx().catch(() => {}); } if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
+  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastFx > 3600e3) { lastFx = Date.now(); refreshFx().catch(() => {}); } if (Date.now() - lastBonusExpiry > 600e3) { lastBonusExpiry = Date.now(); try { if (store.transaction(() => crm.expireBonuses()).length) drainMoney(); } catch (e) { console.error("Bonus expiry:", e.message); } } if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
   setTimeout(() => { store.transaction(() => crm.tick()); drainQueue(); }, 3000).unref();
   startTimers();
   startMt5();
@@ -721,7 +721,7 @@ async function freeDemo(login) {
 let lastDemoSweep = 0;
 // USD → INR for UPI / Offline / Local bank: refreshed at start and every hour; the last good rate is kept if a refresh fails
 const fx = require("./lib/fx.js");
-let lastFx = 0;
+let lastBonusExpiry = 0, lastFx = 0;
 async function refreshFx() { try { const r = process.env.FX_OFFLINE === "1" ? null : await fx.usdInr(); if (r) store.transaction(() => crm.setFxAuto(r.rate, r.source)); return r; } catch (e) { console.error("INR rate:", e.message); throw e; } }
 // Bonus credit taken back after a withdrawal: queued by the core, sent here one by one (also every 30 seconds)
 let moneyDraining = false;
