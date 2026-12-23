@@ -20,9 +20,9 @@
     title: "Partners",
     async render(page, r, alive) {
       const p = r.params, st = p.status !== undefined ? p.status : (isPS() ? "" : "applied");
-      const [rows, plans, all] = await Promise.all([API.call("listPartners", { status: st, q: p.q || "", plan_id: p.plan || "" }), isPS() ? API.call("listIbPlans") : [], isPS() ? API.call("listPartners", { status: "approved" }) : []]); if (!alive()) return;
+      const [rows, plans, all, run] = await Promise.all([API.call("listPartners", { status: st, q: p.q || "", plan_id: p.plan || "" }), isPS() ? API.call("listIbPlans") : [], isPS() ? API.call("listPartners", { status: "approved" }) : [], API.call("ibRunInfo").catch(() => null)]); if (!alive()) return;
       const apps = st === "applied";
-      page.innerHTML = `<div class="c-filters"><div class="c-seg">${[["applied", "Applications"], ["approved", "Active"], ["suspended", "Suspended"], ["rejected", "Rejected"]].concat(isPS() ? [["", "All"]] : []).map(([k, l]) => `<button data-st="${k}" class="${st === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      page.innerHTML = `${run ? runCard(run) : ""}<div class="c-filters"><div class="c-seg">${[["applied", "Applications"], ["approved", "Active"], ["suspended", "Suspended"], ["rejected", "Rejected"]].concat(isPS() ? [["", "All"]] : []).map(([k, l]) => `<button data-st="${k}" class="${st === k ? "on" : ""}">${l}</button>`).join("")}</div>
           <input class="c-in grow" type="search" id="pQ" value="${esc(p.q || "")}" placeholder="Search code, name, email or company">${isPS() ? sel("plan", [["", "All plans"]].concat(plans.map(x => [x.id, x.name])), p.plan || "", 'id="pP" aria-label="Plan"') : ""}</div>
         <div class="c-tbox"><div class="c-scroll"><table class="c-table" style="min-width:1050px"><thead><tr>${apps ? "<th>Applied</th><th>Applicant</th><th>Promotion</th><th>Documents</th><th></th>" : "<th>Code</th><th>Partner</th><th>Status</th><th>Plan</th><th>Master</th><th class=\"r\">Clients</th><th class=\"r\">FTDs</th><th class=\"r\">Lots (month)</th><th class=\"r\">Commission (month)</th>"}</tr></thead><tbody>
         ${rows.map(x => apps ? `<tr><td>${fDT(x.application.applied_at || x.created_at)}</td><td><a href="${C.href("client/" + x.client_id)}"><b>${esc(x.name)}</b></a><small>${esc(x.email)} · ${esc(x.country)}</small><small>${x.kind === "company" ? "Company: " + esc((x.company || {}).name) + " · " + esc((x.company || {}).reg_no) : "Individual"}</small></td>
@@ -32,6 +32,7 @@
           : `<tr class="click" data-id="${esc(x.id)}"><td class="mono"><b>${esc(x.code || "—")}</b></td><td><b>${esc(x.name)}</b><small>${x.kind === "company" ? esc((x.company || {}).name) : esc(x.country)}</small></td><td>${pill(PS, x.status)}</td><td>${esc(x.plan_name)}</td><td class="mono">${esc(x.parent_code || "—")}</td><td class="num">${num(x.clients)}</td><td class="num">${num(x.ftds)}</td><td class="num">${num(x.lots_month)}</td><td class="num">${money(x.commission_month)}</td></tr>`).join("")}
         </tbody></table></div>${rows.length ? "" : `<div class="c-empty"><b>${apps ? "No applications waiting" : "No partners here"}</b></div>`}</div>`;
       const go = patch => C.go("partners", Object.assign({}, p, patch));
+      if (run) wireRunCard(run);
       $$("[data-st]").forEach(b => b.addEventListener("click", () => go({ status: b.dataset.st })));
       $("#pQ").addEventListener("input", C.debounce(e => go({ q: e.target.value.trim(), status: st }), 350));
       const pp = $("#pP"); if (pp) pp.addEventListener("change", e => go({ plan: e.target.value, status: st }));
@@ -111,7 +112,8 @@
         ${plans.map(p => `<tr><td><b>${esc(p.name)}</b>${p.active === false ? ' <span class="c-tag">OFF</span>' : ""}${(p.groups || []).length ? `<small>MT5 groups: ${esc(p.groups.map(e => e.group.split("\\").pop()).join(", "))} (rates per group in the plan)</small>` : ""}<small>override: ${(p.override_per_lot || []).map(o => GL[o.symbol_group] + " " + money(o.per_lot)).join(", ") || "none"}</small></td>${GROUPS.map(g => `<td class="num">${rateCell(p, g)}</td>`).join("")}<td>${p.cpa && p.cpa.enabled ? `${money(p.cpa.amount)}<small>FTD ≥ ${money(p.cpa.min_deposit)}, ${p.cpa.min_lots} lots in ${p.cpa.within_days} d</small>` : "—"}</td><td><small>hold ≥ ${p.min_hold_seconds}s · holdback ${p.holdback_days} d</small></td><td class="num">${num(p.partners)}</td><td class="r"><button class="c-btn sm" data-edit="${esc(p.id)}">Edit</button></td></tr>`).join("")}
         </tbody></table></div></div>
         <div class="c-cols c2"><form class="c-card" id="ibS" style="display:grid;gap:12px" novalidate><h3>Programme settings</h3>
-          <div class="c-grid"><label class="c-switch"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}><span>Applications open</span></label>${field("Minimum payout ($)", inp("payout_min", s.payout_min, 'type="number" min="1"'))}${field("Keep link clicks (days)", inp("click_days", s.click_days, 'type="number" min="30"'))}${field("Agreement version", inp("agreement_version", s.agreement_version))}</div>
+          <div class="c-grid"><label class="c-switch"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}><span>Applications open</span></label>${field("Minimum payout ($)", inp("payout_min", s.payout_min, 'type="number" min="1"'))}${field("Keep link clicks (days)", inp("click_days", s.click_days, 'type="number" min="30"'))}${field("Agreement version", inp("agreement_version", s.agreement_version))}
+            ${field("Commission is calculated", sel("run_mode", [["daily", "Once a day (India time)"], ["live", "Continuously, after every MT5 sync"]], s.run_mode || "daily"))}${field("Daily run at (India time, HH:MM)", inp("run_time", s.run_time || "03:00", 'pattern="[0-2]?[0-9]:[0-5][0-9]" placeholder="03:00"'))}</div>
           ${field("Partner agreement (shown before applying; have compliance approve it)", `<textarea class="c-ta" name="agreement_text" rows="8">${esc(s.agreement_text)}</textarea>`)}
           <h3>Symbol groups <small>matched in order, first match wins; unmatched symbols are "Other"</small></h3>${(s.symbol_groups || []).map((g, i) => `<div class="c-row" data-sg>${sel("group", GROUPS.filter(x => x !== "other").map(x => [x, GL[x]]), g.group)}<input class="c-in mono" name="pattern" value="${esc(g.pattern)}" style="flex:1;min-width:0"></div>`).join("")}
           <p class="err-msg" hidden></p><div><button class="c-btn pri" type="submit">Save programme settings</button></div></form>
@@ -121,7 +123,7 @@
       $("#pNew").addEventListener("click", () => openPlan(null));
       $$("[data-edit]").forEach(b => b.addEventListener("click", () => openPlan(plans.find(p => p.id === b.dataset.edit))));
       $("#ibS").addEventListener("submit", async e => { e.preventDefault(); const f = e.target, er = $(".err-msg", f); er.hidden = true;
-        const q = { enabled: f.elements.enabled.checked, payout_min: f.elements.payout_min.value, click_days: f.elements.click_days.value, agreement_version: f.elements.agreement_version.value, agreement_text: f.elements.agreement_text.value, symbol_groups: $$("[data-sg]", f).map(row => ({ group: $("[name=group]", row).value, pattern: $("[name=pattern]", row).value })) };
+        const q = { enabled: f.elements.enabled.checked, payout_min: f.elements.payout_min.value, click_days: f.elements.click_days.value, agreement_version: f.elements.agreement_version.value, agreement_text: f.elements.agreement_text.value, run_mode: f.elements.run_mode.value, run_time: f.elements.run_time.value, symbol_groups: $$("[data-sg]", f).map(row => ({ group: $("[name=group]", row).value, pattern: $("[name=pattern]", row).value })) };
         try { await API.call("saveIbSettings", q); toast("Saved"); C.render(); } catch (err) { er.textContent = err.message; er.hidden = false; } });
       $("#mUp").addEventListener("change", async e => { const file = e.target.files[0]; if (!file) return; if (file.size > 4.5e6) return toast("Keep it under 4 MB"); const data = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.readAsDataURL(file); }); try { await API.call("uploadIbMaterial", { name: file.name, note: $("#mNote").value, data }); toast("Uploaded"); C.render(); } catch (err) { toast(err.message); } });
       $$("[data-mdel]").forEach(b => b.addEventListener("click", async () => { if (!(await confirmBox("Delete material", "Partners won't see it any more.", "Delete"))) return; try { await API.call("deleteIbMaterial", b.dataset.mdel); C.render(); } catch (err) { toast(err.message); } }));
@@ -173,6 +175,25 @@
         await API.call("saveIbPlan", { id: p.id, name: v.name, active: !!v.active, groups, rates, override_per_lot: GROUPS.map(g => ({ symbol_group: g, per_lot: Number(v["o_" + g]) || 0 })), cpa: { enabled: !!v.cpa_enabled, amount: v.cpa_amount, min_deposit: v.cpa_min_deposit, min_lots: v.cpa_min_lots, within_days: v.cpa_within_days }, min_hold_seconds: v.min_hold_seconds, holdback_days: v.holdback_days });
         toast("Plan saved"); C.render();
       } });
+  }
+
+  // Daily commission run: when it runs (India time), the last run, Run now, history
+  const istTime = iso => iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: true }) + " IST" : "—";
+  const TRIG = { schedule: "Daily run", manual: "Run by hand", cron: "Cron link" };
+  function runCard(i) { const l = i.last, ps = isPS();
+    return `<div class="c-card" id="ibRun" style="margin-bottom:14px"><div class="c-row" style="justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
+      <div><h3 style="margin:0">Commission calculation <small>${i.mode === "live" ? "continuous: after every MT5 sync" : `every day at ${esc(i.time_ist)} IST, after market close`}</small></h3>
+        <div style="font-size:14px;margin-top:6px;line-height:22px">${i.mode === "live" ? "" : `<b>Next run:</b> ${istTime(i.next_at)}${i.due ? ' <span class="c-tag" style="--c:var(--warn)">DUE NOW</span>' : ""} · `}<b>Last run:</b> ${l ? `${istTime(l.at)} · ${esc(TRIG[l.trigger] || l.trigger)}${l.by ? " by " + esc(l.by_name) : ""} · ${num(l.deals)} closed trade${l.deals === 1 ? "" : "s"} → ${num(l.lines)} line${l.lines === 1 ? "" : "s"}, ${money(l.amount)}` : "not yet"}
+        <br><span class="muted">${num(i.pending_trades)} closed trade${i.pending_trades === 1 ? "" : "s"} by IB clients waiting for the next run.</span></div></div>
+      <div class="c-row">${i.runs.length ? '<button class="c-btn" id="ibRunHist">History</button>' : ""}${ps ? '<button class="c-btn pri" id="ibRunNow">Run now</button>' : ""}</div></div></div>`; }
+  function wireRunCard(i) {
+    const rn = $("#ibRunNow"); if (rn) rn.addEventListener("click", async () => {
+      if (!(await confirmBox("Run commission now", "This reads the latest trades from MT5 and works out commission for every closed trade since the last run. Trades already done are never counted twice. The daily run still happens at " + i.time_ist + " IST.", "Run now", false))) return;
+      rn.disabled = true; rn.textContent = "Running…";
+      try { const r = await API.call("ibRunNow"); toast(`Done: ${r.deals} closed trades → ${r.lines} commission lines, ${money(r.amount)}`); C.render(); } catch (e) { toast(e.message); rn.disabled = false; rn.textContent = "Run now"; } });
+    const hb = $("#ibRunHist"); if (hb) hb.addEventListener("click", () => modal({ title: "Commission runs", wide: true, submit: null,
+      body: `<div class="c-scroll"><table class="c-table"><thead><tr><th>When (India time)</th><th>How</th><th class="r">Closed trades</th><th class="r">Lines</th><th class="r">Amount</th><th class="r">Took</th></tr></thead><tbody>${i.runs.map(r => `<tr><td>${istTime(r.at)}</td><td>${esc(TRIG[r.trigger] || r.trigger)}${r.by ? "<small>" + esc(r.by_name) + "</small>" : ""}</td><td class="num">${num(r.deals)}</td><td class="num">${num(r.lines)}</td><td class="num">${money(r.amount)}</td><td class="num">${(r.ms / 1000).toFixed(1)} s</td></tr>`).join("")}</tbody></table></div>
+        ${i.cron_link ? '<p class="muted" style="font-size:12.5px">An outside cron service can also start it with the cron link (set up on the server).</p>' : ""}` }));
   }
 
   // the IB's own rebates per group (empty = the plan's number), with the limit for each cell: group max, or under a master the master's rate minus override

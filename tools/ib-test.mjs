@@ -23,6 +23,7 @@ try {
   const crm = createCRM({ store, now: () => new Date(T), mt5Mode: () => "api", hashPassword: p => "x:" + p, verifyPassword: (p, h) => h === "x:" + p, random: n => new Uint8Array(require("crypto").randomBytes(n)) });
   const ctx = { mt5, crm, store };
   crm.ensureDefaults();
+  { const st = store.get("settings", "main"); st.ib = Object.assign({}, st.ib, { run_mode: "live" }); store.put("settings", st); } // this test checks the engine trade by trade; the daily run has its own test
   const ADMIN = crm.saveUser(crm.SYSTEM, { name: "Admin", username: "admin", role: "admin", password: "Strong-pass-123", must_change_password: false });
   const OPS = crm.saveUser(ADMIN, { name: "Fatima", username: "fatima", role: "operations", password: "Strong-pass-456", must_change_password: false });
   const OPS2 = crm.saveUser(ADMIN, { name: "Ali", username: "ali", role: "operations", password: "Strong-pass-457", must_change_password: false });

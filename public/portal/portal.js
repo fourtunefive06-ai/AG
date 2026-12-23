@@ -576,7 +576,7 @@
       if (!p || p.status === "rejected" || p.status === "applied") return partnerApply(pg, d);
       const tabs = [["overview", "Overview"], ["links", "Links"], ["clients", "Clients"]].concat(p.can_recruit || tab === "subs" ? [["subs", "Sub-IBs"]] : []).concat(p.plan && p.plan.by_type ? [["rebates", "My rebates"]] : []).concat([["commissions", "Commissions"], ["payouts", "Payouts"], ["materials", "Materials"], ["agreement", "Agreement"]]);
       pg.innerHTML = `${p.status === "suspended" ? '<div class="note warn">Your partner account is suspended: new clients and new commission aren\'t added. Approved commission can still be paid. Contact your partner manager.</div>' : ""}
-        <div class="seg" role="tablist">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div><div id="ptab" style="display:grid;grid-template-columns:minmax(0,1fr);gap:20px"><div class="loading">Loading…</div></div>`;
+        <div class="seg" role="tablist">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>${calcLine(p)}<div id="ptab" style="display:grid;grid-template-columns:minmax(0,1fr);gap:20px"><div class="loading">Loading…</div></div>`;
       $$("[data-tab]", pg).forEach(b => b.addEventListener("click", () => go("partner/" + b.dataset.tab + (r.q.range ? "?range=" + r.q.range : ""))));
       const box = $("#ptab", pg);
       try { await (PTABS[tab] || PTABS.overview)(box, d, r); } catch (e) { box.innerHTML = `<div class="note warn">${esc(e.message)}</div>`; }
@@ -584,6 +584,11 @@
   };
   const rangeSeg = (r, tab) => { const k = PRANGE[r.q.range] ? r.q.range : "month"; return [k, `<div class="seg">${Object.entries(PRANGE).map(([key, [l]]) => `<button data-range="${key}" class="${k === key ? "on" : ""}" data-tabname="${tab}">${l}</button>`).join("")}</div>`]; };
   const wireRange = box => $$("[data-range]", box).forEach(b => b.addEventListener("click", () => go("partner/" + b.dataset.tabname + "?range=" + b.dataset.range)));
+  // when commission is worked out (daily at 03:00 India time by default), and when it last was
+  const istAt = iso => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+  function calcLine(p) { const c = p.plan && p.plan.calc; if (!c) return "";
+    const [h, m] = c.time_ist.split(":").map(Number), t = `${(h % 12) || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+    return `<p class="muted" style="font-size:13.5px;margin:-6px 0 0">${c.mode === "live" ? "Commission is added as your clients' trades close." : `Commission is worked out every day at <b>${t} India time</b>, after the market closes.`}${c.last_at ? ` Last updated ${istAt(c.last_at)} IST.` : ""}</p>`; }
   const PTABS = {
     // what the IB earns per lot, per account type (plans built on MT5 groups); group names and limits stay with staff
     rebates(box, d) {

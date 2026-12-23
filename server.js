@@ -95,7 +95,7 @@ async function boot() {
   // Re-queue anything left unsent by a previous run
   store.all("messages").filter(m => m.status === "queued").sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(m => sendQueue.push(m));
 
-  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastFx > 3600e3) { lastFx = Date.now(); refreshFx().catch(() => {}); } if (Date.now() - lastBonusExpiry > 600e3) { lastBonusExpiry = Date.now(); try { if (store.transaction(() => crm.expireBonuses()).length) drainMoney(); } catch (e) { console.error("Bonus expiry:", e.message); } } if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
+  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); ibDaily("schedule").catch(e => console.error("IB commission run:", e.message)); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastFx > 3600e3) { lastFx = Date.now(); refreshFx().catch(() => {}); } if (Date.now() - lastBonusExpiry > 600e3) { lastBonusExpiry = Date.now(); try { if (store.transaction(() => crm.expireBonuses()).length) drainMoney(); } catch (e) { console.error("Bonus expiry:", e.message); } } if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
   setTimeout(() => { store.transaction(() => crm.tick()); drainQueue(); }, 3000).unref();
   startTimers();
   startMt5();
@@ -290,7 +290,7 @@ const RPC = {
   mt5Status: u => Object.assign(crm.mt5Status(u), { api: mt5.status(), syncing: mt5Syncing }), listMt5Unlinked: (u, f) => crm.listMt5Unlinked(u, f), mt5LinkAccount: (u, id, d) => crm.mt5LinkAccount(u, id, d),
   mt5IgnoreUnlinked: (u, id, why) => crm.mt5IgnoreUnlinked(u, id, why), mt5Reconcile: (u, f) => crm.mt5Reconcile(u, f), listMt5Ops: (u, f) => crm.listMt5Ops(u, f),
   // IB / partner programme
-  listIbPlans: u => crm.listIbPlans(u), saveIbPlan: (u, p) => crm.saveIbPlan(u, p), listMt5Groups: u => crm.listMt5Groups(u), saveMt5Group: (u, g) => crm.saveMt5Group(u, g), removeMt5Group: (u, n) => crm.removeMt5Group(u, n), savePartnerRates: (u, id, r, why) => crm.savePartnerRates(u, id, r, why), ibSettings: u => crm.ibSettings(u), saveIbSettings: (u, q) => crm.saveIbSettings(u, q), ibPlanPreview: (u, id, sym, lots, type, mp) => crm.ibPlanPreview(u, id, sym, lots, type, mp),
+  listIbPlans: u => crm.listIbPlans(u), saveIbPlan: (u, p) => crm.saveIbPlan(u, p), ibRunInfo: u => Object.assign(crm.ibRunInfo(u), { cron_link: (process.env.CRON_KEY || "").length >= 24 }), listMt5Groups: u => crm.listMt5Groups(u), saveMt5Group: (u, g) => crm.saveMt5Group(u, g), removeMt5Group: (u, n) => crm.removeMt5Group(u, n), savePartnerRates: (u, id, r, why) => crm.savePartnerRates(u, id, r, why), ibSettings: u => crm.ibSettings(u), saveIbSettings: (u, q) => crm.saveIbSettings(u, q), ibPlanPreview: (u, id, sym, lots, type, mp) => crm.ibPlanPreview(u, id, sym, lots, type, mp),
   listPartners: (u, f) => crm.listPartners(u, f), getPartner: (u, id) => crm.getPartner(u, id), reviewPartnerDocs: (u, id, ok, note) => crm.reviewPartnerDocs(u, id, ok, note),
   decidePartner: (u, id, d) => crm.decidePartner(u, id, d), updatePartner: (u, id, d) => crm.updatePartner(u, id, d), ibReassignClient: (u, cid, pid, why) => crm.ibReassignClient(u, cid, pid, why),
   markChargeback: (u, id, why) => crm.markChargeback(u, id, why), ibMonthReview: (u, f) => crm.ibMonthReview(u, f), ibApprovePeriod: (u, id, p) => crm.ibApprovePeriod(u, id, p),
@@ -419,6 +419,11 @@ const ASYNC_RPC = {
     for (const g of r.groups) { try { const l = await mt5.listLogins(g.group); g.accounts_ours = l.logins.length; g.accounts_other = l.outside.length; } catch (e) { g.accounts_error = e.message; }
       g.cent = /USC|cent/i.test(g.currency) || /cent|\bc\b|_c$|usc/i.test(g.group); const z = st.groups.filter(y => y.group === g.group); g.used_by = z.map(y => y.type + " (" + y.kind + ")").join(", "); }
     mt5LogFlush(u); return { at: new Date().toISOString(), total: r.total, groups: r.groups };
+  },
+  // Partners → "Run now": read the latest deals from MT5 and work out commission straight away
+  async ibRunNow(u) {
+    if (!["admin", "partnerships"].includes(u.role)) throw new CrmError("Only the partnerships team can run the commission calculation.", 403);
+    return await ibDaily("manual", u);
   },
   // Settings → MT5 groups → "Load groups from MT5": only Global\ groups are added
   async mt5GroupsLoad(u) {
@@ -670,6 +675,29 @@ mt5.setLog(c => { if (mt5Calls.length < 2000) mt5Calls.push(c); });
 function mt5LogFlush(by, opId) {
   const calls = mt5Calls; mt5Calls = [];
   if (calls.length) try { store.transaction(() => crm.mt5LogCalls(calls, by, opId)); } catch (e) { console.error("MT5 call log:", e.message); }
+}
+// Daily IB commission run (default 03:00 IST): read the latest deals from MT5 first, then work out commission.
+// "schedule" runs only when due; "manual" (Run now button) and "cron" (outside cron service) run straight away.
+let ibRunning = false;
+async function ibDaily(trigger, by) {
+  if (trigger === "schedule" && !crm.ibRunDue()) return null;
+  if (ibRunning) { if (trigger === "schedule") return null; throw new CrmError("The commission run is already going. Try again in a minute."); }
+  ibRunning = true;
+  try {
+    if (mt5.cfg().mode === "api" && mt5.configured()) { for (let i = 0; i < 20 && mt5Syncing; i++) await new Promise(r => setTimeout(r, 1500)); if (!mt5Syncing) await mt5Sync(by).catch(e => console.error("MT5 sync before the commission run:", e.message)); }
+    const run = store.transaction(() => crm.ibRun(by || crm.SYSTEM, trigger === "schedule" && crm.ibRunDue() ? "schedule" : trigger === "cron" ? (crm.ibRunDue() ? "schedule" : "cron") : trigger));
+    if (trigger !== "manual") console.log(`✔ IB commission run (${run.trigger}): ${run.deals} closed trades, ${run.lines} lines, $${run.amount}`);
+    return run;
+  } finally { ibRunning = false; }
+}
+// GET or POST /api/cron/ib-commission?key=CRON_KEY: for an outside cron service (e.g. cron-job.org at 03:00 IST). It also
+// wakes the server if the host had put it to sleep. Off unless CRON_KEY is set.
+async function cronIb(req, res, url) {
+  const key = process.env.CRON_KEY || "", got = String(url.searchParams.get("key") || req.headers["x-cron-key"] || "");
+  if (key.length < 24) return send(res, 404, { error: "Not found" });
+  const a = Buffer.from(key), b = Buffer.from(got);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return send(res, 403, { error: "Wrong key" });
+  try { const run = await ibDaily("cron"); return send(res, 200, { ok: true, run }); } catch (e) { return send(res, 409, { error: e.message }); }
 }
 async function mt5Sync(by) {
   if (mt5Syncing) throw new Error("A sync is already running");
@@ -958,6 +986,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/webhooks/payments/b2binpay" && m === "POST") return await b2bCallback(req, res);
     if (p === "/webhooks/payments/cyrafa" && m === "POST") return await cyrafaWebhook(req, res);
     if (p === "/unsubscribe" && (m === "GET" || m === "POST")) return await unsubscribe(req, res, url);
+    if (p === "/api/cron/ib-commission" && (m === "GET" || m === "POST")) return await cronIb(req, res, url);
     if (p === "/site-config.js" && (m === "GET" || m === "HEAD")) { const js = "window.ABSEL_SITE=" + JSON.stringify(crm.siteConfig()).replace(/</g, "\\u003c") + ";"; res.writeHead(200, { ...SEC, "Content-Type": MIME[".js"], "Cache-Control": "no-cache" }); return res.end(m === "HEAD" ? undefined : js); }
     if (p === "/api/crm/login" && m === "POST") return await login(req, res);
     if (p === "/api/crm/password" && m === "POST") return await changePassword(req, res);
