@@ -38,6 +38,7 @@
     home: I('<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>'), acc: I('<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 14l3-3 3 2 4-5"/>'),
     dep: I('<path d="M12 4v12M6 10l6 6 6-6"/><path d="M4 20h16"/>'), wd: I('<path d="M12 20V8M6 14l6-6 6 6"/><path d="M4 4h16"/>'), tr: I('<path d="M4 8h14l-4-4M20 16H6l4 4"/>'),
     hist: I('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'), doc: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 14h8M8 18h5"/>'),
+    out: I('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>'),
     user: I('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'), ptn: I('<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20a5.5 5.5 0 0 1 11 0M13.5 19a4 4 0 0 1 8 0"/>'), help: I('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/>'),
   };
   const NAV = [["home", "Dashboard", "home"], ["accounts", "Accounts", "acc"], ["deposit", "Deposit", "dep"], ["withdraw", "Withdraw", "wd"], ["transfer", "Transfer", "tr"], ["history", "Transactions", "hist"], ["documents", "Documents", "doc"], ["profile", "Profile & security", "user"], ["support", "Help", "help"]];
@@ -193,7 +194,8 @@
       onSubmit($("#f"), async v => { const d = await post("forgot", v); devLink(d.dev_link, "password reset"); $("#f").innerHTML = `<div class="note good full">If an account exists for ${esc(v.email)}, a reset link is on its way. It works for 1 hour.</div><p class="full"><a href="#login">Back to sign in</a></p>`; });
       return;
     }
-    authLayout(`<div><h2>Sign in</h2><p class="sub">New to Absel Global? <a href="#register">Open an account</a></p></div>
+    const was = S.signedOut; S.signedOut = false;
+    authLayout(`${was ? '<div class="note good" role="status"><b>You\'ve signed out.</b> Your session on this device has ended.</div>' : ""}<div><h2>Sign in</h2><p class="sub">New to Absel Global? <a href="#register">Open an account</a></p></div>
       <form id="f" class="grid2" novalidate>
         ${fld("Email", inp("email", "", 'type="email" autocomplete="username"'), "full")}${fld("Password", inp("password", "", 'type="password" autocomplete="current-password"'), "full")}
         <div class="full" id="codeBox" hidden>${fld("6-digit code from your authenticator app", inp("code", "", 'inputmode="numeric" autocomplete="one-time-code" maxlength="6"'))}</div>
@@ -220,17 +222,33 @@
 
   /* ------------------------------------------------------------- app shell */
   function shell(r) {
-    const me = S.me, c = me.client, cur = r.path.split("/")[0];
+    const me = S.me, c = me.client, cur = r.path.split("/")[0], ini = ((c.first_name || "")[0] || "") + ((c.last_name || "")[0] || "");
     root.innerHTML = `<div class="app">
       <nav class="side" aria-label="Client area"><a class="logo" href="#home"><img src="/assets/absel-global-logo-white.png" alt="Absel Global" width="109" height="46"></a>
-        ${NAV.concat(me.ib && me.ib.status !== "none" ? [["partner", "Partner", "ptn"]] : []).map(([k, l, ic]) => `<a class="nv ${cur === k ? "on" : ""}" href="#${k}">${IC[ic]}<span>${l}</span></a>`).join("")}
+        ${NAV.concat(me.ib && me.ib.status !== "none" ? [["partner", "Partner portal", "ptn"]] : []).map(([k, l, ic]) => `<a class="nv ${cur === k ? "on" : ""}" href="#${k}">${IC[ic]}<span>${l}</span></a>`).join("")}
         ${standalone() ? "" : `<a class="nv" href="#install" id="instSide" role="button">${I('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 8v7M9 12l3 3 3-3"/>')}<span>Install the app</span></a>`}
-        <div class="me"><b>${esc(c.first_name)} ${esc(c.last_name)}</b>${esc(c.email)}<br><button id="out">Sign out</button></div></nav>
-      <div class="main"><header class="top"><img class="tlogo" src="/assets/absel-global-logo-white.png" alt="Absel Global" width="85" height="36"><h1 id="ttl"></h1><span class="sp"></span><a class="btn sm pri" href="#deposit">${IC.dep.replace("<svg", '<svg width="16" height="16"')} Deposit</a></header>
+        <div class="me"><span class="av" aria-hidden="true">${esc(ini)}</span><b>${esc(c.first_name)} ${esc(c.last_name)}</b><span>${esc(c.email)}</span><button class="out" type="button" data-out>${IC.out}Sign out</button></div></nav>
+      <div class="main"><header class="top"><img class="tlogo" src="/assets/absel-global-logo-white.png" alt="Absel Global" width="85" height="36"><h1 id="ttl"></h1><span class="sp"></span><a class="btn sm pri" href="#deposit">${IC.dep.replace("<svg", '<svg width="16" height="16"')} Deposit</a>
+        <div class="um"><button type="button" id="umBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu"><span class="av" aria-hidden="true">${esc(ini)}</span><span class="nm">${esc(c.first_name)}</span>${I('<path d="M6 9l6 6 6-6"/>')}</button>
+          <div class="shade" id="umShade" hidden></div>
+          <div class="menu" id="umMenu" role="menu" hidden><div class="who"><b>${esc(c.first_name)} ${esc(c.last_name)}</b>${esc(c.email)}</div>
+            <a role="menuitem" href="#profile">${IC.user}Profile &amp; security</a>
+            ${me.ib && me.ib.status !== "none" ? `<a role="menuitem" href="#partner">${IC.ptn}Partner portal</a>` : ""}
+            <a role="menuitem" href="#documents">${IC.doc}Documents</a>
+            <a role="menuitem" href="#support">${IC.help}Help &amp; support</a>
+            <hr><button role="menuitem" type="button" class="so" data-out>${IC.out}Sign out</button></div></div></header>
         <div class="page" id="pg"><div class="loading">Loading…</div></div>
         <footer class="foot"><p>${esc(me.config.legal_line)}</p><p><b>Risk warning:</b> ${esc(me.config.risk_warning)}</p></footer></div>
       <nav class="tabbar" aria-label="Main">${NAV.filter(n => TABS.includes(n[0])).map(([k, l, ic]) => `<a class="${cur === k ? "on" : ""}" href="#${k}">${IC[ic]}<span>${k === "profile" ? "Profile" : k === "history" ? "History" : l}</span></a>`).join("")}</nav></div>`;
-    $("#out").addEventListener("click", async () => { await post("logout").catch(() => {}); S.me = null; go("login"); });
+    // account menu (top bar; a bottom sheet on phones) and sign out, with a confirmation
+    const um = $("#umMenu"), ub = $("#umBtn"), sh = $("#umShade");
+    const umSet = open => { um.hidden = !open; sh.hidden = !open; ub.setAttribute("aria-expanded", open ? "true" : "false"); if (open) { const f = $("a,button", um); if (f) f.focus(); } };
+    ub.addEventListener("click", e => { e.stopPropagation(); umSet(um.hidden); });
+    sh.addEventListener("click", () => umSet(false));
+    document.addEventListener("click", function cl(e) { if (!document.body.contains(um)) { document.removeEventListener("click", cl); return; } if (!um.hidden && !um.contains(e.target)) umSet(false); });
+    um.addEventListener("keydown", e => { if (e.key === "Escape") { umSet(false); ub.focus(); } });
+    $$("a", um).forEach(a => a.addEventListener("click", () => umSet(false)));
+    $$("[data-out]").forEach(b => b.addEventListener("click", () => { umSet(false); signOut(); }));
     const v = VIEWS[cur] || VIEWS.home; $("#ttl").textContent = v.title; document.title = v.title + " · Absel Global";
     Promise.resolve(v.render($("#pg"), r)).catch(e => { $("#pg").innerHTML = `<div class="note warn">${esc(e.message)}</div>`; });
     $$(".tabbar a, .side a.nv").forEach(a => { if (a.classList.contains("on")) a.setAttribute("aria-current", "page"); });
@@ -238,6 +256,11 @@
     scheduleInstall();
   }
   const reload = async () => { S.me = await rpc("me"); render(); };
+  function signOut() {
+    const m = modal("Sign out of Absel Global?", `<p class="muted">You'll need your email and password to sign in again. Requests in progress carry on.</p>`, `<button class="btn pri" type="button" id="soYes">${IC.out}Sign out</button>`);
+    $("[data-x]", m.el).textContent = "Stay signed in";
+    $("#soYes", m.el).addEventListener("click", async () => { m.close(); await post("logout").catch(() => {}); S.me = null; S.signedOut = true; go("login"); });
+  }
   const liveAccs = () => S.me.accounts.filter(a => a.kind === "live" && a.status === "open");
   const accLabel = a => `${a.login} · ${a.type_name}${a.balance_at ? " · " + money(a.balance, a.currency) : ""}`;
 
@@ -343,15 +366,35 @@
       const me = S.me, accs = liveAccs(), methods = me.config.methods.filter(m => m.deposit !== false);
       rpc("track", "deposit_view").catch(() => {}); // counts toward the deposit funnel in the back office
       if (!accs.length) { pg.innerHTML = `<section class="card"><div class="empty"><b>Open a live account first</b>Your deposit goes straight into your MT5 trading account.</div><div class="row" style="justify-content:center"><a class="btn pri" href="#accounts/new">Open live account</a></div></section>`; return; }
-      pg.innerHTML = `<form id="f" class="cols" novalidate><section class="card" style="display:grid;gap:18px">
-          ${fld("To account", sel("account_id", accs.map(a => [a.id, accLabel(a)]), r.q.a || accs[0].id))}
-          <div><h3>Payment method</h3><div class="choices">${methods.map((m, i) => `<label class="choice"><input type="radio" name="method" value="${esc(m.id)}" ${i === 0 ? "checked" : ""}><b>${esc(m.name)}</b><small>${esc(m.eta || "")}</small><span class="mono muted">Min. $${m.min || 0}${m.max ? " · max $" + m.max : ""}</span></label>`).join("")}</div></div>
-          <div class="grid2">${fld("Amount (USD)", inp("amount", "", 'type="number" min="1" step="0.01" inputmode="decimal"'))}<div id="proofBox">${fld("Receipt or screenshot (optional)", '<input class="in" type="file" name="proof" accept="image/*,application/pdf">')}</div></div>
+      // Step 1 account and amount → step 2 method (what accepts this amount) → step 3 pay. Same form, fields and request as before.
+      const a0 = accs.find(a => a.id === r.q.a) || accs[0];
+      pg.innerHTML = `<ol class="wiz" id="wiz" aria-label="Deposit steps"></ol>
+        <form id="f" class="cols" novalidate><div style="display:grid;gap:20px;min-width:0">
+        <section class="card" id="s1" style="display:grid;gap:14px">
+          <div><h3 style="margin:0">Which account do you want to fund?</h3><p class="muted" style="font-size:14px">The money goes to this MT5 account once it's confirmed.</p></div>
+          <div class="pick" role="radiogroup" aria-label="Account">${accs.map(a => `<label><input type="radio" name="account_id" value="${esc(a.id)}" ${a.id === a0.id ? "checked" : ""}><b>${esc(a.type_name)} · ${esc(a.login)}</b><small>${a.balance_at ? "Balance " + money(a.balance, a.currency) : "MT5 " + esc(a.login)}</small></label>`).join("")}</div>
+          <label for="amtIn" style="font-weight:700;font-size:14.5px;margin-top:6px">How much do you want to deposit?</label>
+          <div class="amtbox"><span aria-hidden="true">$</span><input id="amtIn" name="amount" type="number" min="1" step="0.01" inputmode="decimal" placeholder="0.00"><small>USD</small></div>
+          <div class="chips">${[100, 250, 500, 1000].map(v => `<button type="button" data-amt="${v}">$${v.toLocaleString("en-US")}</button>`).join("")}</div>
+          <p class="ferr" id="e1" role="alert" hidden></p>
+          <div class="row" style="justify-content:flex-end"><button type="button" class="btn pri" id="go2">Continue to payment method →</button></div>
+        </section>
+        <section class="card" id="s2" hidden style="display:grid;gap:14px">
+          <div><h3 style="margin:0" id="s2h">How would you like to pay?</h3><p class="muted" style="font-size:14px">Methods that don't accept this amount are greyed out, with the reason.</p></div>
+          <div class="pick" id="mList" role="radiogroup" aria-label="Payment method"></div>
+          <div class="row" style="justify-content:space-between"><button type="button" class="btn" id="back1">← Change account or amount</button><button type="button" class="btn pri" id="go3" disabled>Continue →</button></div>
+        </section>
+        <section class="card" id="s3" hidden style="display:grid;gap:18px">
+          <h3 style="margin:0" id="s3h"></h3>
+          <div id="ins"></div>
           <p id="inrNote" class="note" hidden></p><div id="mfBox" hidden></div>
+          <div id="proofBox">${fld("Receipt or screenshot (optional)", '<input class="in" type="file" name="proof" accept="image/*,application/pdf">')}</div>
           <div id="noteBox">${fld("Note (optional)", inp("note", "", 'placeholder="e.g. sent from my Equity Bank account"'))}</div>
           <div id="billBox" class="grid2" hidden><p class="full muted" style="font-size:13px">Billing address of the card (as on your bank statement)</p>${fld("Address", inp("address1", me.client.address || "", 'autocomplete="address-line1"'), "full")}${fld("City", inp("city", me.client.city || "", 'autocomplete="address-level2"'))}${fld("Postcode (optional)", inp("postcode", me.client.postcode || "", 'autocomplete="postal-code"'))}<p class="full note" id="fxNote" hidden></p></div>
-          <p class="form-err" hidden></p><button class="btn pri" type="submit" id="depBtn">I've paid: notify the team</button>
-        </section><aside class="card" style="display:grid;gap:12px"><h3>How to pay</h3><div id="ins"></div><p class="muted" style="font-size:13px">Deposits are free. Pay from an account in your own name; third-party payments are returned. We credit your MT5 account as soon as the payment is confirmed.</p></aside></form>`;
+          <p class="form-err" hidden></p>
+          <div class="row" style="justify-content:space-between"><button type="button" class="btn" id="back2">← Change method</button><button class="btn pri" type="submit" id="depBtn">I've paid: notify the team</button></div>
+        </section></div>
+        <aside class="card sumry" id="sum" hidden><h3>Summary</h3><div id="sumRows"></div><p class="muted" style="font-size:13px;margin-top:12px">Deposits are free. Pay from an account in your own name; third-party payments are returned. We credit your MT5 account as soon as the payment is confirmed.</p></aside></form>`;
       const MF = me.config.method_fields || {}, rate = me.config.fx;
       const curM = () => methods.find(x => x.id === ($("input[name=method]:checked") || {}).value) || methods[0];
       const inrLine = () => { const m = curM(), n = $("#inrNote"), a = Number(($("[name=amount]") || {}).value) || 0; if (m.currency !== "INR") { n.hidden = true; return; } n.hidden = false;
@@ -370,8 +413,33 @@
         $("#ins").innerHTML = `<b>${esc(m.name)}</b>${m.instructions ? `<div class="instr" style="margin-top:8px">${esc(m.instructions)}</div>` : ""}${m.link ? `<a class="btn pri block" style="margin-top:10px" href="${esc(m.link)}" target="_blank" rel="noopener">Open secure payment page</a>` : ""}<p class="muted" style="font-size:13px;margin-top:8px">Put your registered email <b>${esc(me.client.email)}</b> in the payment reference so we can match it.</p>`; };
       const card = me.config.card;
       function fx() { const n = $("#fxNote"); if (!n) return; const a = Number(($("[name=amount]") || {}).value) || 0; if (!card || card.currency === "USD" || !a) { n.hidden = true; return; } n.hidden = false; n.textContent = `Your card is charged in ${card.currency}: ${card.currency} ${(Math.round(a * card.rate * 100) / 100).toFixed(2)} for $${a.toFixed(2)} (${card.rate} ${card.currency} per $1). Your bank may add its own currency fee.`; }
-      $("[name=amount]").addEventListener("input", () => { fx(); inrLine(); if (curM().kind === "upi") ins(); });
-      $$("input[name=method]").forEach(x => x.addEventListener("change", ins)); ins();
+      $("[name=amount]").addEventListener("input", () => { fx(); inrLine(); if (curM().kind === "upi") ins(); chipOn(); });
+      // the steps
+      const amtV = () => Number(($("[name=amount]") || {}).value) || 0, accV = () => accs.find(a => a.id === ($("input[name=account_id]:checked") || {}).value) || a0;
+      const short = m => { const t = (m.id + " " + m.name).toLowerCase(); return m.kind === "upi" ? "UPI" : m.kind === "offline" ? "₹" : m.kind === "localbank" ? "BANK" : /usdt|crypto|btc|coin|tether/.test(t) ? "USDT" : /card|visa|master/.test(t) ? "CARD" : /bank|wire|swift/.test(t) ? "BANK" : m.name.replace(/[^A-Za-z]/g, "").slice(0, 4).toUpperCase(); };
+      const why = (m, a) => m.min && a < m.min ? "Needs at least $" + m.min : m.max && a > m.max ? "Up to $" + Number(m.max).toLocaleString("en-US") + " per deposit" : "";
+      const payInr = (m, a) => m.currency === "INR" && rate && a ? inr(Math.round(a * rate.deposit * 100) / 100) : "";
+      let step = 1;
+      function chipOn() { const a = amtV(); $$("[data-amt]").forEach(b => b.classList.toggle("on", Number(b.dataset.amt) === a)); }
+      function wiz() { $("#wiz").innerHTML = ["Account & amount", "Payment method", "Pay", "Done"].map((l, i) => `<li class="${i + 1 === step ? "now" : i + 1 < step ? "done" : ""}" ${i + 1 === step ? 'aria-current="step"' : ""}><i>${i + 1 < step ? "✓" : i + 1}</i><span>${l}</span></li>`).join(""); }
+      function sum() { const a = amtV(), m = step > 1 ? methods.find(x => x.id === ($("input[name=method]:checked") || {}).value) : null, ac = accV(), pi = m ? payInr(m, a) : "";
+        $("#sumRows").innerHTML = `<div class="r"><span>To account</span><b>${esc(ac.type_name)} · ${esc(ac.login)}</b></div><div class="r"><span>Amount</span><b>${money(a)}</b></div><div class="r"><span>Method</span><b>${m ? esc(m.name) : "Choose one"}</b></div>${pi ? `<div class="r"><span>You pay</span><b>${pi}</b></div>` : ""}<div class="r"><span>Fee</span><b style="color:var(--up)">No fee</b></div>`; }
+      function show(n) { step = n; $("#s1").hidden = n !== 1; $("#s2").hidden = n !== 2; $("#s3").hidden = n !== 3; $("#sum").hidden = n === 1; wiz(); sum(); window.scrollTo(0, 0); }
+      function methodsList() { const a = amtV(), was = ($("input[name=method]:checked") || {}).value;
+        $("#s2h").textContent = `How would you like to pay ${money(a)}?`;
+        $("#mList").innerHTML = methods.map(m => { const off = why(m, a), pi = payInr(m, a);
+          return `<label class="${off ? "off" : ""}"><input type="radio" name="method" value="${esc(m.id)}" ${off ? "disabled" : was === m.id ? "checked" : ""}><span class="mb"><span class="bd" aria-hidden="true">${esc(short(m))}</span><span><b>${esc(m.name)}</b><small style="display:block">${esc(m.eta || "")}${m.eta ? " · " : ""}Min $${m.min || 0}${m.max ? " · max $" + Number(m.max).toLocaleString("en-US") : ""}</small>${off ? `<span class="no">${off}</span>` : `<span class="ok">${pi ? "You pay " + pi + " · " : ""}No fee</span>`}</span></span></label>`; }).join("")
+          + (methods.some(m => !why(m, a)) ? "" : `<div class="note warn" style="grid-column:1/-1">No payment method accepts ${money(a)}. Go back and change the amount.</div>`);
+        const upd = () => { $("#go3").disabled = !$("input[name=method]:checked"); sum(); };
+        $$("input[name=method]").forEach(x => x.addEventListener("change", upd)); upd(); }
+      $$("[data-amt]").forEach(b => b.addEventListener("click", () => { const i = $("[name=amount]"); i.value = b.dataset.amt; i.dispatchEvent(new Event("input")); }));
+      $$("input[name=account_id]").forEach(x => x.addEventListener("change", sum));
+      $("#go2").addEventListener("click", () => { const a = amtV(), e = $("#e1"); if (!(a > 0)) { e.textContent = "Enter the amount you want to deposit, in USD."; e.hidden = false; $("[name=amount]").focus(); return; } e.hidden = true; methodsList(); show(2); });
+      $("#go3").addEventListener("click", () => { const m = curM(), pi = payInr(m, amtV()); $("#s3h").textContent = `Pay ${pi || money(amtV())} by ${m.name}`; ins(); const b0 = $("#ins").firstElementChild; if (b0 && b0.tagName === "B") b0.remove(); show(3); });
+      $("#back1").addEventListener("click", () => show(1)); $("#back2").addEventListener("click", () => { methodsList(); show(2); });
+      // Enter before the last step moves on instead of sending the form early
+      $("#f").addEventListener("submit", e => { if (step === 3) return; e.preventDefault(); e.stopImmediatePropagation(); if (step === 1) $("#go2").click(); else if (!$("#go3").disabled) $("#go3").click(); });
+      show(1);
       onSubmit($("#f"), async (v, f) => {
         const proof = f.proof.files[0] ? await readFile(f.proof.files[0]) : null;
         const fl = (MF[curM().kind] || {}).deposit;
