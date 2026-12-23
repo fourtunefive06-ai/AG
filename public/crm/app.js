@@ -254,7 +254,7 @@
     { hub: "settings", label: "Settings", icon: "gear", bottom: true, groups: [
       { title: "Organisation", items: [["settings", "Settings", "gear", isAdmin, "", "Company, sales rules, integrations and security"], ["websitesettings", "Website settings", "gear", isAdmin, "", "Links, WhatsApp number and support email on abselglobal.com"]] },
       { title: "People", items: [["team", "Team", "users", () => isMgr() || isMktMgr(), "", "Users, roles, territories and targets"]] },
-      { title: "Client area", items: [["portalsettings", "Client area settings", "gear", isAdmin, "", "Account types, payments, MT5 and the partner programme"]] },
+      { title: "Client area", items: [["portalsettings", "Client area settings", "gear", isAdmin, "", "Account types, payments, MT5 and the partner programme"], ["mt5groups", "MT5 groups", "grid", () => isOps() || C.isPartnerships(), "", "Our Global\\ groups: what clients see, IB use and max rebate"]] },
       { title: "Data", items: [["import", "Import leads", "upload", () => isMgr() || isMktMgr(), "", "Upload leads from a CSV file"]] }] },
   ];
   const ITEMS = NAV.flatMap(h => h.groups.flatMap(g => g.items.map(i => ({ hub: h.hub, i }))));

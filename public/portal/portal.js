@@ -574,7 +574,7 @@
     async render(pg, r) {
       const d = await rpc("ibMe"), p = d.partner, tab = r.path.split("/")[1] || "overview";
       if (!p || p.status === "rejected" || p.status === "applied") return partnerApply(pg, d);
-      const tabs = [["overview", "Overview"], ["links", "Links"], ["clients", "Clients"]].concat(p.can_recruit || tab === "subs" ? [["subs", "Sub-IBs"]] : []).concat([["commissions", "Commissions"], ["payouts", "Payouts"], ["materials", "Materials"], ["agreement", "Agreement"]]);
+      const tabs = [["overview", "Overview"], ["links", "Links"], ["clients", "Clients"]].concat(p.can_recruit || tab === "subs" ? [["subs", "Sub-IBs"]] : []).concat(p.plan && p.plan.by_type ? [["rebates", "My rebates"]] : []).concat([["commissions", "Commissions"], ["payouts", "Payouts"], ["materials", "Materials"], ["agreement", "Agreement"]]);
       pg.innerHTML = `${p.status === "suspended" ? '<div class="note warn">Your partner account is suspended: new clients and new commission aren\'t added. Approved commission can still be paid. Contact your partner manager.</div>' : ""}
         <div class="seg" role="tablist">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div><div id="ptab" style="display:grid;grid-template-columns:minmax(0,1fr);gap:20px"><div class="loading">Loading…</div></div>`;
       $$("[data-tab]", pg).forEach(b => b.addEventListener("click", () => go("partner/" + b.dataset.tab + (r.q.range ? "?range=" + r.q.range : ""))));
@@ -585,6 +585,15 @@
   const rangeSeg = (r, tab) => { const k = PRANGE[r.q.range] ? r.q.range : "month"; return [k, `<div class="seg">${Object.entries(PRANGE).map(([key, [l]]) => `<button data-range="${key}" class="${k === key ? "on" : ""}" data-tabname="${tab}">${l}</button>`).join("")}</div>`]; };
   const wireRange = box => $$("[data-range]", box).forEach(b => b.addEventListener("click", () => go("partner/" + b.dataset.tabname + "?range=" + b.dataset.range)));
   const PTABS = {
+    // what the IB earns per lot, per account type (plans built on MT5 groups); group names and limits stay with staff
+    rebates(box, d) {
+      const pl = d.partner.plan, SG = [["forex", "Forex"], ["metals", "Metals"], ["indices", "Indices"], ["energy", "Energy"], ["crypto", "Crypto"]];
+      const tbl = (head, key) => `<section class="card"><div class="scroll"><table class="t"><thead><tr><th>${head}</th>${SG.map(([, l]) => `<th style="text-align:right">${l}</th>`).join("")}</tr></thead><tbody>${pl.by_type.map(t => `<tr><td><b>${esc(t.type_name)}</b></td>${SG.map(([k]) => `<td class="amt" style="text-align:right">${money(t[key][k] || 0)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`;
+      box.innerHTML = `<div><h3 style="font-size:20px">My rebates</h3><p class="muted" style="font-size:14px">Plan <b>${esc(pl.name)}</b>${pl.own_rates ? " with rates agreed for you" : ""} · paid per lot your clients trade, in USD. Your clients can open ${esc(pl.by_type.map(t => t.type_name).join(", "))} accounts.</p></div>
+        ${tbl("On your clients' trades", "rates")}
+        ${d.partner.can_recruit || pl.by_type.some(t => Object.values(t.override).some(Number)) ? tbl("On your sub-IBs' clients (your override)", "override") : ""}
+        ${pl.not_in_plan ? `<div class="note warn">${pl.not_in_plan} account${pl.not_in_plan === 1 ? " of your clients isn't" : "s of your clients aren't"} on your plan's account types (opened before they joined you, for example), so ${pl.not_in_plan === 1 ? "it earns" : "they earn"} no rebate.</div>` : ""}`;
+    },
     async overview(box, d, r) {
       const [k, seg] = rangeSeg(r, "overview"), [from, to] = PRANGE[k][1](), s = await rpc("ibDashboard", { from, to }), b = s.balance, max = Math.max(1, ...s.daily.map(x => x.commission));
       box.innerHTML = `${seg}

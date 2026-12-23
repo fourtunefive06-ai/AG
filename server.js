@@ -290,7 +290,7 @@ const RPC = {
   mt5Status: u => Object.assign(crm.mt5Status(u), { api: mt5.status(), syncing: mt5Syncing }), listMt5Unlinked: (u, f) => crm.listMt5Unlinked(u, f), mt5LinkAccount: (u, id, d) => crm.mt5LinkAccount(u, id, d),
   mt5IgnoreUnlinked: (u, id, why) => crm.mt5IgnoreUnlinked(u, id, why), mt5Reconcile: (u, f) => crm.mt5Reconcile(u, f), listMt5Ops: (u, f) => crm.listMt5Ops(u, f),
   // IB / partner programme
-  listIbPlans: u => crm.listIbPlans(u), saveIbPlan: (u, p) => crm.saveIbPlan(u, p), ibSettings: u => crm.ibSettings(u), saveIbSettings: (u, q) => crm.saveIbSettings(u, q), ibPlanPreview: (u, id, sym, lots, type, mp) => crm.ibPlanPreview(u, id, sym, lots, type, mp),
+  listIbPlans: u => crm.listIbPlans(u), saveIbPlan: (u, p) => crm.saveIbPlan(u, p), listMt5Groups: u => crm.listMt5Groups(u), saveMt5Group: (u, g) => crm.saveMt5Group(u, g), removeMt5Group: (u, n) => crm.removeMt5Group(u, n), savePartnerRates: (u, id, r, why) => crm.savePartnerRates(u, id, r, why), ibSettings: u => crm.ibSettings(u), saveIbSettings: (u, q) => crm.saveIbSettings(u, q), ibPlanPreview: (u, id, sym, lots, type, mp) => crm.ibPlanPreview(u, id, sym, lots, type, mp),
   listPartners: (u, f) => crm.listPartners(u, f), getPartner: (u, id) => crm.getPartner(u, id), reviewPartnerDocs: (u, id, ok, note) => crm.reviewPartnerDocs(u, id, ok, note),
   decidePartner: (u, id, d) => crm.decidePartner(u, id, d), updatePartner: (u, id, d) => crm.updatePartner(u, id, d), ibReassignClient: (u, cid, pid, why) => crm.ibReassignClient(u, cid, pid, why),
   markChargeback: (u, id, why) => crm.markChargeback(u, id, why), ibMonthReview: (u, f) => crm.ibMonthReview(u, f), ibApprovePeriod: (u, id, p) => crm.ibApprovePeriod(u, id, p),
@@ -419,6 +419,13 @@ const ASYNC_RPC = {
     for (const g of r.groups) { try { const l = await mt5.listLogins(g.group); g.accounts_ours = l.logins.length; g.accounts_other = l.outside.length; } catch (e) { g.accounts_error = e.message; }
       g.cent = /USC|cent/i.test(g.currency) || /cent|\bc\b|_c$|usc/i.test(g.group); const z = st.groups.filter(y => y.group === g.group); g.used_by = z.map(y => y.type + " (" + y.kind + ")").join(", "); }
     mt5LogFlush(u); return { at: new Date().toISOString(), total: r.total, groups: r.groups };
+  },
+  // Settings → MT5 groups → "Load groups from MT5": only Global\ groups are added
+  async mt5GroupsLoad(u) {
+    if (!["admin", "operations"].includes(u.role)) throw new CrmError("Only an admin or operations can load groups.", 403);
+    if (mt5.cfg().mode !== "api" || !mt5.configured()) throw new CrmError("MT5 isn't connected. Add groups by name instead.");
+    let r; try { r = await mt5.listGroups(); } catch (e) { mt5LogFlush(u); throw new CrmError("MT5 didn't list the groups: " + e.message); }
+    mt5LogFlush(u); return store.transaction(() => crm.importMt5Groups(u, r.groups));
   },
   async mt5SyncNow(u) {
     crm.mt5Status(u); if (!["admin", "operations"].includes(u.role)) throw new CrmError("Only operations can do this.", 403);
