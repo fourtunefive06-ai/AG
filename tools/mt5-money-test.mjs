@@ -48,6 +48,9 @@ try {
       logins.forEach((l, i) => store.put("accounts", { id: "ACC" + (i + 1), client_id: reg.client.id, kind: "live", type: "ecn", type_name: "ECN", status: "open", login: l, server: "AbselMarkets-Live", leverage: 100, currency: "USD", created_at: new Date().toISOString() }));
       const now = new Date().toISOString(), pay = (id, type, acc, amount, reference) => store.put("payments", { id, type, client_id: reg.client.id, account_id: acc, amount, reference, status: "pending", method: "bank", method_name: "Bank transfer", created_at: now });
       pay("P1", "deposit", "ACC3", 300, "D-AAA111"); pay("P2", "withdrawal", "ACC3", 120, "W-BBB222"); pay("P3", "withdrawal", "ACC3", 5000, "W-CCC333"); pay("P4", "deposit", "ACC4", 50, "D-DDD444");
+      // IB payouts (Dec 23): to an MT5 account they are credited by the system; to a bank they are not
+      const ib = (id, acc, amount, reference, method, status) => store.put("payments", { id, type: "ib_payout", client_id: reg.client.id, account_id: acc, amount, reference, status, method, method_name: method === "mt5" ? "To my MT5 account" : "Bank transfer", payout_details: method === "mt5" ? "" : "IBAN X", ib: { partner_id: "none", code: "TEST1", lines: 0 }, created_at: now });
+      ib("P5", "ACC2", 40, "I-EEE555", "mt5", "pending"); ib("P6", "ACC2", 25, "I-FFF666", "mt5", "approved"); ib("P7", null, 30, "I-GGG777", "bank", "pending");
     });
     if (store.close) store.close();
   }
@@ -171,6 +174,19 @@ try {
   const n1 = moneyCalls().length;
   r = await ops("decidePayment", "P4", "complete", { amount: 50, reference: "BANK-1" });
   ok(moneyCalls().length === n1 && acc(logins[3]).Balance === 50, "a deposit already credited in MT5 Manager is not credited again");
+
+  // IB payouts to an MT5 account: the final approval credits it and the payout is paid
+  const b2 = acc(logins[1]).Balance;
+  r = await ops("decidePayment", "P5", "approve");
+  ok(r.status === 200 && r.r.status === "completed" && r.r.mt5_posted && acc(logins[1]).Balance === b2 + 40 && moneyCalls().at(-1).query.comment === "IB I-EEE555" && Number(moneyCalls().at(-1).query.balance) === 40, "IB payout to MT5: approval credits it in MT5 with “IB <reference>” and marks it paid");
+  ok(/MT5 deal #\d+/.test(r.r.ext_reference), "the payout records the MT5 deal");
+  r = await ops("decidePayment", "P5", "complete", {});
+  ok(r.status !== 200 && acc(logins[1]).Balance === b2 + 40, "a paid IB payout can't be credited twice");
+  r = await ops("decidePayment", "P6", "complete", {});
+  ok(r.status === 200 && r.r.status === "completed" && r.r.mt5_posted && acc(logins[1]).Balance === b2 + 65 && moneyCalls().at(-1).query.comment === "IB I-FFF666", "an IB payout approved before this change: Credit in MT5 credits it and marks it paid");
+  const n2 = moneyCalls().length;
+  r = await ops("decidePayment", "P7", "approve");
+  ok(r.status === 200 && r.r.status === "approved" && !r.r.mt5_posted && moneyCalls().length === n2, "IB payout by bank: approval sends nothing to MT5 (paid by hand as before)");
 
   /* ---------- 5. record ---------- */
   r = await ops("listMoneyOps", {});
