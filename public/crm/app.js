@@ -191,6 +191,7 @@
   // ACCESS (the route guard) is generated from this list, so access rules live in one place. Every route from earlier versions is kept.
   const seesBiz = () => isMgr() || isMktMgr() || isOps();
   const seesPayPerf = () => isOps() || isMgr() || isMktMgr();
+  const canChat = () => { const c = (C.state.meta || {}).chat || {}; return !!c.can && (!!c.enabled || isAdmin()); };
   const NAV = [
     { hub: "home", label: "Home", icon: "home", groups: [{ title: "", items: [
       ["overview", "Business overview", "grid", seesBiz, "", "Leads, FTDs, funding and clients across the business"],
@@ -201,6 +202,7 @@
         ["queue", "My day", "day", isSales, "queue", "Who to call next: new leads, callbacks and follow-ups"],
         ["call", "Calling mode", "phone", isSales, "", "Call leads one after another with the script"],
         ["inbox", "Inbox", "inbox", isSales, "inbox", "WhatsApp and email conversations with leads"],
+        ["chat", "Chat inbox", "msg", canChat, "chat", "Client chats: the AI first, then the sales owner and the support team"],
         ["tasks", "Follow-ups", "check", isSales, "", "Scheduled calls and reminders"]] },
       { title: "Pipeline", items: [
         ["leads", "Leads", "list", isSales, "", "Search, filter, assign and export leads"],
@@ -216,6 +218,7 @@
         ["territories", "Territories", "map", isMgr, "", "Which agents get which new leads"]] }] },
     { hub: "clients", label: "Clients", icon: "users", groups: [
       { title: "", items: [
+        ["chat", "Chat inbox", "msg", canChat, "chat", "Client chats: the AI first, then the sales owner and the support team"],
         ["clients", "Clients", "users", () => isKyc() || isSales(), "", "Client-area accounts, documents and payments"],
         ["kyc", "KYC review", "idcard", isKyc, "kyc", "Identity documents waiting for review"],
         ["openacc", "Account opening", "bank", isOps, "accounts", "Trading account requests to open"]] },
@@ -254,7 +257,7 @@
     { hub: "settings", label: "Settings", icon: "gear", bottom: true, groups: [
       { title: "Organisation", items: [["settings", "Settings", "gear", isAdmin, "", "Company, sales rules, integrations and security"], ["websitesettings", "Website settings", "gear", isAdmin, "", "Links, WhatsApp number and support email on abselglobal.com"]] },
       { title: "People", items: [["team", "Team", "users", () => isMgr() || isMktMgr(), "", "Users, roles, territories and targets"]] },
-      { title: "Client area", items: [["portalsettings", "Client area settings", "gear", isAdmin, "", "Account types, payments, MT5 and the partner programme"], ["mt5groups", "MT5 groups", "grid", () => isOps() || C.isPartnerships(), "", "Our Global\\ groups: what clients see, IB use and max rebate"]] },
+      { title: "Client area", items: [["portalsettings", "Client area settings", "gear", isAdmin, "", "Account types, payments, MT5 and the partner programme"], ["chatsettings", "Client chat", "msg", isAdmin, "", "Chat hours, who answers, the AI assistant and its knowledge"], ["mt5groups", "MT5 groups", "grid", () => isOps() || C.isPartnerships(), "", "Our Global\\ groups: what clients see, IB use and max rebate"]] },
       { title: "Data", items: [["import", "Import leads", "upload", () => isMgr() || isMktMgr(), "", "Upload leads from a CSV file"]] }] },
   ];
   const ITEMS = NAV.flatMap(h => h.groups.flatMap(g => g.items.map(i => ({ hub: h.hub, i }))));
@@ -555,7 +558,7 @@
   }
   function drawBadges() {
     const m = C.state.meta; if (!m) return;
-    const vals = { inbox: m.inbox_unread, deposits: m.deposits_pending, bonus: m.bonuses_pending, kyc: m.ops_pending ? m.ops_pending.kyc : 0, accounts: m.ops_pending ? m.ops_pending.accounts : 0, money: m.ops_pending ? m.ops_pending.money : 0, mt5unlinked: (m.mt5 || {}).unlinked || 0, ibapps: (m.ib || {}).applications || 0, ibpay: (m.ib || {}).payouts || 0, broadcasts: m.broadcasts_pending, reviews: m.reviews_new, queue: C.state.queueCount };
+    const vals = { chat: (m.chat || {}).waiting || 0, inbox: m.inbox_unread, deposits: m.deposits_pending, bonus: m.bonuses_pending, kyc: m.ops_pending ? m.ops_pending.kyc : 0, accounts: m.ops_pending ? m.ops_pending.accounts : 0, money: m.ops_pending ? m.ops_pending.money : 0, mt5unlinked: (m.mt5 || {}).unlinked || 0, ibapps: (m.ib || {}).applications || 0, ibpay: (m.ib || {}).payouts || 0, broadcasts: m.broadcasts_pending, reviews: m.reviews_new, queue: C.state.queueCount };
     $$("[data-badge]").forEach(b => { const n = vals[b.dataset.badge] || 0; b.textContent = n; b.hidden = !n; });
     // Each hub shows the sum of its pages' badges; More on the phone bar sums the hubs it hides.
     const hubSum = h => [...new Set(hubPages(h).map(i => i[4]).filter(Boolean))].reduce((s, k) => s + (Number(vals[k]) || 0), 0);
@@ -641,7 +644,7 @@
   function setUnread(n) { const b = $("#cUnread"); if (b) { b.textContent = n; b.hidden = !n; } }
   async function updateBadges() {
     try {
-      const prev = C.state.meta ? C.state.meta.unread : 0, m = await API.call("meta"); C.state.meta = m; C.state.user = m.user; setUnread(m.unread); drawBadges(); if (m.gate) boot();
+      const prev = C.state.meta ? C.state.meta.unread : 0, m = await API.call("meta"); C.state.meta = m; C.state.user = m.user; setUnread(m.unread); drawBadges(); if (C.chatAlert) C.chatAlert(m); if (m.gate) boot();
       if (m.unread > prev && document.hidden && "Notification" in window && Notification.permission === "granted") {
         API.call("listNotifications").then(list => { const n = list.find(x => !x.read); if (n) { const nt = new Notification("Absel back office", { body: n.text, tag: n.id }); nt.onclick = () => { window.focus(); if (n.lead_id) C.go("lead/" + n.lead_id); }; } }).catch(() => {});
       }

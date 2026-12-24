@@ -21,6 +21,7 @@ const channels = require("./lib/channels.js");
 const b2b = require("./lib/b2binpay.js");
 const cyrafa = require("./lib/cyrafa.js");
 const mt5 = require("./lib/mt5.js");
+const ai = require("./lib/ai.js"); // client chat assistant (Claude API); off until ANTHROPIC_API_KEY is set
 const { runSync: mt5RunSync } = require("./lib/mt5-sync.js");
 const { renderEmail, configOf } = require("./lib/email-layout.js");
 const mt5Actions = require("./lib/mt5-actions.js");
@@ -83,6 +84,7 @@ async function boot() {
     hashToken: t => crypto.createHash("sha256").update(String(t)).digest("hex"),
     unsubscribeUrl: l => (crm.getSettings().site_url || "") + "/unsubscribe?t=" + unsubToken(l.id) });
   store.transaction(() => crm.ensureDefaults());
+  crm.setAiReady(() => ai.configured());
 
   // First start: create the admin from .env
   if (!store.all("users").some(u => u.role === "admin")) {
@@ -296,6 +298,9 @@ const RPC = {
   markChargeback: (u, id, why) => crm.markChargeback(u, id, why), ibMonthReview: (u, f) => crm.ibMonthReview(u, f), ibApprovePeriod: (u, id, p) => crm.ibApprovePeriod(u, id, p),
   ibLineAction: (u, id, a, why) => crm.ibLineAction(u, id, a, why), ibAdjust: (u, id, amt, why, p) => crm.ibAdjust(u, id, amt, why, p), ibReport: (u, f) => crm.ibReport(u, f),
   uploadIbMaterial: (u, f) => crm.uploadIbMaterial(u, f), listIbMaterials: u => crm.listIbMaterials(u), deleteIbMaterial: (u, id) => crm.deleteIbMaterial(u, id),
+  // Client chat: inbox, replies and settings
+  listChats: (u, f) => crm.listChats(u, f || {}), getChat: (u, id) => crm.getChat(u, id), chatTake: (u, id) => crm.chatTake(u, id), chatReply: (u, id, t) => crm.chatReply(u, id, t),
+  chatHandBack: (u, id) => crm.chatHandBack(u, id), chatClose: (u, id) => crm.chatClose(u, id), chatSettings: u => crm.chatSettingsView(u), saveChatSettings: (u, p) => crm.saveChatSettings(u, p || {}),
   approveBroadcast: (u, id, ok, why) => crm.approveBroadcast(u, id, ok, why), cancelBroadcast: (u, id) => crm.cancelBroadcast(u, id), listBroadcasts: u => crm.listBroadcasts(u), getBroadcast: (u, id) => crm.getBroadcast(u, id),
 };
 // Actions that call out to other systems (async, outside the database transaction)
@@ -532,7 +537,23 @@ const PORTAL_RPC = {
   ibMe: c => crm.portalIbMe(c), ibApply: (c, d, meta) => crm.portalIbApply(c, d, meta), ibDashboard: (c, f) => crm.portalIbDashboard(c, f || {}), ibClients: (c, f) => crm.portalIbClients(c, f || {}),
   ibSubs: (c, f) => crm.portalIbSubs(c, f || {}), ibCommissions: (c, f) => crm.portalIbCommissions(c, f || {}), ibPayout: (c, d) => crm.portalIbPayout(c, d || {}), ibPayouts: c => crm.portalIbPayouts(c),
   ibMaterials: c => crm.portalIbMaterials(c), ibMaterialFile: (c, id) => crm.portalIbMaterialFile(c, id),
+  // Client chat (the AI answer for chatSend is fetched in portal() below, outside the transaction)
+  chat: c => crm.portalChat(c), chatUnread: c => crm.portalChatUnread(c), chatTeam: c => crm.portalChatTeam(c), chatRate: (c, up) => crm.portalChatRate(c, up), chatSend: (c, t) => crm.portalChatSend(c, t),
 };
+// One AI answer at a time per chat: a second message waits for the first answer, then is answered with the whole conversation
+const aiChains = new Map();
+function chatAi(chatId) {
+  const run = async () => {
+    const ctx = store.transaction(() => crm.chatAiContext(chatId)); if (!ctx) return null;
+    if (!ctx.messages.length || ctx.messages[ctx.messages.length - 1].role !== "user") return null; // already answered
+    const out = await ai.answer(ctx);
+    if (out.error) console.error(`✖ Chat AI (${chatId}): ${out.error}`);
+    const r = store.transaction(() => crm.chatAiReply(chatId, out.error ? { error: out.error } : out)); drainQueue(); return r;
+  };
+  const p = (aiChains.get(chatId) || Promise.resolve()).catch(() => {}).then(run);
+  aiChains.set(chatId, p); p.finally(() => { if (aiChains.get(chatId) === p) aiChains.delete(chatId); }).catch(() => {});
+  return p;
+}
 const portalErr = (res, e) => { if (e instanceof CrmError) return send(res, e.code === 401 ? 401 : e.code === 404 ? 404 : e.code === 403 ? 403 : 422, { ok: false, error: e.message, fields: e.fields }); throw e; };
 async function portal(req, res, p) {
   if (req.headers["x-requested-with"] !== "absel-portal") return send(res, 403, { ok: false, error: "Forbidden" }); // CSRF guard
@@ -609,6 +630,7 @@ async function portal(req, res, p) {
       let result = store.transaction(() => fn(c, ...args)); drainQueue();
       if (b.method === "deposit" && result.gateway && result.gateway.status === "creating") result = await startGatewayPayment(result);
       if (b.method === "requestAccount") result = await autoDemo(result);
+      if (b.method === "chatSend" && result.ask_ai) { const r2 = await chatAi(result.ask_ai); result = r2 || store.transaction(() => crm.portalChat(c)); }
       return send(res, 200, { ok: true, result });
     }
     return send(res, 404, { ok: false, error: "Not found" });

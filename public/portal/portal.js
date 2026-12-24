@@ -143,7 +143,8 @@
         S.me = null;
       }
     }
-    if (!S.me) return PUBLIC.includes(r.path) ? authPage(r.path) : go("login");
+    if (!S.me) { chatUnmount(); if (r.path === "chat") CH.want = true; return PUBLIC.includes(r.path) ? authPage(r.path) : go("login"); }
+    if (r.path === "chat") { CH.want = true; return go("home"); } // link from the "our team replied" email
     if (PUBLIC.includes(r.path) || !r.path) return go("home");
     shell(r);
   }
@@ -253,7 +254,7 @@
     Promise.resolve(v.render($("#pg"), r)).catch(e => { $("#pg").innerHTML = `<div class="note warn">${esc(e.message)}</div>`; });
     $$(".tabbar a, .side a.nv").forEach(a => { if (a.classList.contains("on")) a.setAttribute("aria-current", "page"); });
     const ib = $("#instSide"); if (ib) ib.addEventListener("click", e => { e.preventDefault(); C_install(true); });
-    scheduleInstall();
+    scheduleInstall(); chatMount();
   }
   const reload = async () => { S.me = await rpc("me"); render(); };
   function signOut() {
@@ -261,6 +262,93 @@
     $("[data-x]", m.el).textContent = "Stay signed in";
     $("#soYes", m.el).addEventListener("click", async () => { m.close(); await post("logout").catch(() => {}); S.me = null; S.signedOut = true; go("login"); });
   }
+
+  /* ------------------------------------------------------------- chat (Dec 24) */
+  // A chat button on every page of the signed-in area. The AI answers first (when the company has switched it on), and
+  // "Talk to our team" reaches a person. Polls for replies: every 4 s while open, every 30 s for the badge while closed.
+  const CH = { el: null, fab: null, open: false, data: null, sending: false, timer: null, want: false, draft: "" };
+  const QUICK = [["Where is my withdrawal?", "Where is my withdrawal?"], ["UPI se deposit kaise karein?", "UPI se deposit kaise karein?"], ["मेरा KYC क्यों रुका है?", "मेरा KYC क्यों रुका है?"]];
+  const chatIcon = I('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/>');
+  function chatUnmount() { clearTimeout(CH.timer); if (CH.el) CH.el.remove(); if (CH.fab) CH.fab.remove(); Object.assign(CH, { el: null, fab: null, open: false, data: null }); }
+  async function chatMount() {
+    if (!S.me) return chatUnmount();
+    if (!CH.fab) {
+      CH.fab = document.createElement("button"); CH.fab.type = "button"; CH.fab.className = "cfab"; CH.fab.hidden = true; CH.fab.setAttribute("aria-label", "Chat with us");
+      CH.fab.innerHTML = `${chatIcon}<span class="t">Chat with us</span><span class="n" hidden></span>`;
+      CH.fab.addEventListener("click", () => chatToggle(true)); document.body.appendChild(CH.fab);
+      chatPoll();
+    }
+    if (CH.want) { CH.want = false; chatToggle(true); }
+  }
+  async function chatPoll() {
+    clearTimeout(CH.timer); if (!S.me || !CH.fab) return;
+    try {
+      if (CH.open) { if (!CH.sending) { CH.data = await rpc("chat"); chatDraw(); } }
+      else { const u = await rpc("chatUnread"); CH.fab.hidden = !u.enabled; const n = $(".n", CH.fab); n.hidden = !u.unread; n.textContent = u.unread > 9 ? "9+" : String(u.unread || ""); CH.fab.setAttribute("aria-label", u.unread ? `Chat with us, ${u.unread} new` : "Chat with us"); }
+    } catch (e) { /* offline or signed out: try again later */ }
+    if (CH.fab) CH.timer = setTimeout(chatPoll, CH.open ? 4000 : 30000);
+  }
+  async function chatToggle(open) {
+    CH.open = open;
+    if (!open) { if (CH.el) CH.el.remove(); CH.el = null; if (CH.fab) { CH.fab.hidden = false; CH.fab.focus(); } chatPoll(); return; }
+    if (!CH.el) {
+      CH.el = document.createElement("section"); CH.el.className = "chat"; CH.el.setAttribute("role", "dialog"); CH.el.setAttribute("aria-label", "Chat with Absel Global");
+      document.body.appendChild(CH.el);
+      CH.el.addEventListener("keydown", e => { if (e.key === "Escape") chatToggle(false); });
+    }
+    if (CH.fab) CH.fab.hidden = true;
+    CH.el.innerHTML = `<div class="ch"><div class="r"><span class="ic">${chatIcon}</span><div><b>Absel Support</b><small>Loading…</small></div></div></div><div class="ms"></div>`;
+    try { CH.data = await rpc("chat"); } catch (e) { CH.el.querySelector(".ms").innerHTML = `<div class="m sys"><p>${esc(e.message)}</p></div>`; return; }
+    if (!CH.data.enabled) { toast("Chat isn't available right now. Use Help & support to reach us."); return chatToggle(false); }
+    chatDraw(true); chatPoll();
+  }
+  function chatDraw(first) {
+    if (!CH.el || !CH.data) return;
+    const d = CH.data, msgs = d.messages || [], ta = $("textarea", CH.el), keep = ta ? ta.value : CH.draft, focused = ta && document.activeElement === ta;
+    const ms0 = $(".ms", CH.el), atBottom = !ms0 || ms0.scrollHeight - ms0.scrollTop - ms0.clientHeight < 60;
+    const who = m => m.who === "client" ? "me" : m.who === "system" ? "sys" : "";
+    const from = m => m.who === "ai" ? "Absel Assistant" : m.who === "staff" ? m.by_name : "";
+    const lastAi = msgs.length && msgs[msgs.length - 1].who === "ai" && d.chat && d.chat.status === "ai" && !d.chat.rated;
+    const withPerson = d.chat && d.chat.with_person;
+    CH.el.innerHTML = `<div class="ch"><div class="r"><span class="ic">${chatIcon}</span><div><b>Absel Support</b><small>${withPerson && d.chat.staff_name ? "Chatting with " + esc(d.chat.staff_name) : d.ai ? "AI assistant + our team" : "Our support team"}</small></div>
+        <button class="x" type="button" aria-label="Close chat">${I('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>
+        <div class="st ${d.team_online ? "on" : ""}"><i></i>${d.team_online ? `Team online · ${esc(d.hours)}` : `Team offline · back ${esc(d.next_open)} IST${d.ai ? ". Our assistant can still help." : ""}`}</div></div>
+      <div class="ms" aria-live="polite">
+        <div class="m"><span class="w">${d.ai ? "Absel Assistant" : "Absel Support"}</span><p>${esc(d.welcome)}</p></div>
+        ${msgs.map(m => `<div class="m ${who(m)}">${from(m) ? `<span class="w">${esc(from(m))}</span>` : ""}<p>${esc(m.text)}</p></div>`).join("")}
+        ${CH.sending ? `<div class="m typing"><p>${d.ai && !withPerson ? "Assistant is typing…" : "Sending…"}</p></div>` : ""}
+        ${lastAi && !CH.sending ? `<div class="rate">Did this answer help?<div><button class="btn sm" type="button" data-rate="1">Yes</button><button class="btn sm" type="button" data-rate="0">No, talk to a person</button></div></div>` : ""}
+      </div>
+      <div class="cf">
+        <div class="qs">${!msgs.length ? QUICK.map(([l, q]) => `<button type="button" data-q="${esc(q)}">${esc(l)}</button>`).join("") : ""}${!withPerson ? `<button type="button" class="team" data-team>Talk to our team</button>` : ""}</div>
+        <form novalidate><textarea rows="1" maxlength="1000" aria-label="Message" placeholder="Type in English, Hindi or Hinglish"></textarea><button type="submit" aria-label="Send" ${CH.sending ? "disabled" : ""}>${I('<path d="M4 12l16-8-6 16-2-7z"/>')}</button></form>
+        <p class="fn">${d.ai ? "Answers come from our AI assistant first. It can't give trading advice or move money." : "Our team replies during working hours."} Never share your password or codes.</p>
+      </div>`;
+    const ms = $(".ms", CH.el), t = $("textarea", CH.el);
+    t.value = keep || ""; if (first || atBottom || CH.sending) ms.scrollTop = ms.scrollHeight;
+    if (first || focused) t.focus();
+    t.addEventListener("input", () => { CH.draft = t.value; t.style.height = "auto"; t.style.height = Math.min(120, t.scrollHeight) + "px"; });
+    t.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); chatSend(t.value); } });
+    $("form", CH.el).addEventListener("submit", e => { e.preventDefault(); chatSend(t.value); });
+    $(".x", CH.el).addEventListener("click", () => chatToggle(false));
+    $$("[data-q]", CH.el).forEach(b => b.addEventListener("click", () => chatSend(b.dataset.q)));
+    const tb = $("[data-team]", CH.el); if (tb) tb.addEventListener("click", () => chatTeam());
+    $$("[data-rate]", CH.el).forEach(b => b.addEventListener("click", async () => { const up = b.dataset.rate === "1"; try { CH.data = await rpc("chatRate", up); if (!up) return chatTeam(); toast("Thanks for the feedback"); chatDraw(); } catch (e) { toast(e.message); } }));
+  }
+  async function chatSend(text) {
+    const t = String(text || "").trim(); if (!t || CH.sending) return;
+    CH.sending = true; CH.draft = "";
+    CH.data.messages = (CH.data.messages || []).concat([{ who: "client", text: t }]); chatDraw(); $("textarea", CH.el).value = "";
+    try { CH.data = await rpc("chatSend", t); }
+    catch (e) { toast(e.message); CH.draft = t; CH.data.messages.pop(); }
+    CH.sending = false; chatDraw(); chatPoll();
+  }
+  async function chatTeam() {
+    if (CH.sending) return; CH.sending = true; chatDraw();
+    try { CH.data = await rpc("chatTeam"); } catch (e) { toast(e.message); }
+    CH.sending = false; chatDraw(); chatPoll();
+  }
+  window.agOpenChat = () => { if (S.me) chatToggle(true); else CH.want = true; };
   const liveAccs = () => S.me.accounts.filter(a => a.kind === "live" && a.status === "open");
   const accLabel = a => `${a.login} · ${a.type_name}${a.balance_at ? " · " + money(a.balance, a.currency) : ""}`;
 
@@ -754,12 +842,13 @@
     title: "Help",
     render(pg) {
       const me = S.me, wa = String(me.config.whatsapp || "").replace(/\D/g, "");
-      pg.innerHTML = `<div class="cols"><section class="card"><h3>Contact us</h3><div class="row">${me.manager ? `<span>Your account manager: <b>${esc(me.manager.name)}</b></span>` : ""}</div><div class="row" style="margin-top:12px">${wa ? `<a class="btn pri" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp us</a>` : ""}${me.config.support_email ? `<a class="btn" href="mailto:${esc(me.config.support_email)}">${esc(me.config.support_email)}</a>` : ""}</div></section>
+      pg.innerHTML = `<div class="cols"><section class="card"><h3>Contact us</h3><div class="row">${me.manager ? `<span>Your account manager: <b>${esc(me.manager.name)}</b></span>` : ""}</div><div class="row" style="margin-top:12px"><button class="btn pri" type="button" id="supChat">Chat with us</button>${wa ? `<a class="btn pri" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp us</a>` : ""}${me.config.support_email ? `<a class="btn" href="mailto:${esc(me.config.support_email)}">${esc(me.config.support_email)}</a>` : ""}</div></section>
         <section class="card"><h3>Common questions</h3>
           <details><summary><b>How long does a deposit take?</b></summary><p class="muted">Card and e-wallets are usually credited the same day once confirmed, USDT within an hour, bank wires in 1–3 business days.</p></details>
           <details style="margin-top:10px"><summary><b>How do I log in to MetaTrader 5?</b></summary><p class="muted">Download MT5, choose "Login to an existing account", search for the server shown on your account and enter your login and password.</p></details>
           <details style="margin-top:10px"><summary><b>Where does my withdrawal go?</b></summary><p class="muted">Back to the method you deposited with, in your own name, for your security and to meet anti-money-laundering rules.</p></details>
         </section></div>`;
+      const sc = $("#supChat"); if (sc) { sc.hidden = true; rpc("chatUnread").then(u => { sc.hidden = !u.enabled; }).catch(() => {}); sc.addEventListener("click", () => chatToggle(true)); }
     },
   };
 
