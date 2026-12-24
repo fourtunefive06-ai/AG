@@ -18,7 +18,9 @@ const set = body => fetch(mock.url + "/_set", { method: "POST", body: JSON.strin
 const G = "real\\absel-global\\ecn", GD = "demo\\absel-global\\ecn";
 let passed = 0; const ok = (c, m) => { assert(c, m); passed++; };
 let clock = Date.now(); const later = h => { clock += h * 3600e3; };
-const moneyCalls = () => mock.state.calls.filter(c => /^\/api\/(trade|order)\//.test(c.path) || /balance|credit/i.test(c.path)).length;
+// money commands for live accounts (a client demo's practice balance, login 5111xxxx, is expected and counted apart)
+const isDemoCall = c => /^511\d{5}$/.test(String((c.query || {}).login || ""));
+const moneyCalls = () => mock.state.calls.filter(c => !isDemoCall(c) && (/^\/api\/(trade|order)\//.test(c.path) || /balance|credit/i.test(c.path))).length;
 // operations credits or debits in MT5 Manager (outside our system); returns the deal ticket
 const manager = async (login, amount, comment) => (await set({ manager: [{ login: Number(login), amount, comment }] })).deals[0];
 
@@ -95,15 +97,31 @@ try {
   ok(aT.pw_once, "the password generated for it still reaches the client once");
   // demo: same function, the demo group, never funded by us; automatic only with the switch on
   ok(crm.mt5AutoDemo() === false, "Approve demo accounts automatically: off by default");
-  const demo = crm.portalRequestAccount(C, { type: "ecn", kind: "demo", leverage: 100, demo_balance: 50000 });
-  ok(store.get("accounts", demo.id).balance === 0, "api mode: no practice balance picked or kept by us");
+  { let er = null; try { crm.portalRequestAccount(C, { type: "ecn", kind: "demo", leverage: 100, demo_balance: 50000 }); } catch (e) { er = e; } ok(er && /practice balance/.test(er.message), "demo: a balance that isn't in the list (or over $10,000) is refused"); }
+  { let er = null; try { crm.portalRequestAccount(C, { type: "ecn", kind: "demo", leverage: 300, demo_balance: 5000 }); } catch (e) { er = e; } ok(er && /leverage/.test(er.message), "demo: a leverage that isn't in the list is refused"); }
+  ok(JSON.stringify(crm.portalMe(C).config.demo_options) === JSON.stringify({ balances: [1000, 3000, 5000, 10000], max: 10000, leverages: [50, 100, 200, 500, 1000, 2000], leverage_default: 500 }), "client area: balances 1,000/3,000/5,000/10,000 (max 10,000), leverage 1:50 to 1:2000, default 1:500");
+  const demo = crm.portalRequestAccount(C, { type: "ecn", kind: "demo", leverage: 2000, demo_balance: 5000 });
+  ok(store.get("accounts", demo.id).balance === 0 && store.get("accounts", demo.id).demo_balance === 5000 && store.get("accounts", demo.id).leverage === 2000, "demo request keeps the chosen balance and leverage 1:2000");
   await execute(ctx, crm.mt5AccountCreate(crm.SYSTEM, demo.id).op);
-  ok(store.get("accounts", demo.id).status === "open" && store.get("accounts", demo.id).group === GD && mock.state.accounts.get(store.get("accounts", demo.id).login).Balance === 0 && moneyCalls() === 0, "demo account created in the demo group, nothing deposited");
+  { const da = store.get("accounts", demo.id), acc = mock.state.accounts.get(da.login);
+    ok(da.status === "open" && da.group === GD && acc.Balance === 5000 && da.demo_funded === 5000 && da.balance === 5000 && da.leverage === 2000, "demo created in the demo group with the chosen $5,000 practice balance and 1:2000");
+    const mail = store.all("messages").filter(m => m.template_id === "tpl_portal_demo").pop();
+    ok(mail && /demo \(practice\) account/.test(mail.body) && /Practice balance: \$5,000/.test(mail.body) && /Leverage: 1:2000/.test(mail.body) && /7 days/.test(mail.body) && /released automatically/.test(mail.body) && (!da.pw_once || !mail.body.includes(da.pw_once)), "demo email: practice account, balance, leverage, 7-day release; no password in the text"); }
   { const da = store.get("accounts", demo.id), dop = store.all("mt5_ops").find(o => o.account_id === demo.id && o.kind === "create_account");
     ok(Number(da.login) >= 51110001 && Number(da.login) <= 51111000 && dop.name === "Demo - Amina Okoro", "client demo: login from the demo series 51110001–51111000, MT5 name “Demo - <client name>”");
     ok(store.get("mt5_unlinked", "DM" + da.login).status === "client", "the demo login is kept for this client (not given to a sales demo)");
     const me = crm.portalMe(C); ok(me.config.demo_account_types.map(t => t.id).join() === "ecn", "client area: demo offers only the types with a demo group");
-    let er = null; try { crm.portalRequestAccount(C, { type: "stp", kind: "demo", leverage: 100 }); } catch (e) { er = e; } ok(er && /isn't available/.test(er.message), "demo for a type without a demo group is refused"); }
+    let er = null; try { crm.portalRequestAccount(C, { type: "stp", kind: "demo", leverage: 100 }); } catch (e) { er = e; } ok(er && /isn't available/.test(er.message), "demo for a type without a demo group is refused");
+    // 7 days without an MT5 login or trade: released and removed from the client area
+    const dlogin = String(da.login), z = store.get("mt5_unlinked", "DM" + da.login); z.given_at = new Date(Date.now() - 8 * 864e5).toISOString(); store.put("mt5_unlinked", z);
+    ok(crm.demoToCheck().some(c => c.login === da.login), "an unused client demo is checked after 7 days");
+    ok(crm.demoActivityResult(da.login, { trades: 0, last_access: null, last_trade_at: null }).free === true, "no login or trade for 7 days: to be released");
+    crm.demoFreed(da.login, { ok: true, wiped: { deals: 0 } });
+    const ra = store.get("accounts", demo.id);
+    ok(ra.status === "released" && !ra.login && ra.released_login === dlogin && !crm.portalMe(C).accounts.some(a => a.id === demo.id), "released: removed from the client area");
+    ok(store.get("mt5_unlinked", "DM" + dlogin).status === "free" && !store.get("mt5_unlinked", "DM" + dlogin).account_id, "the login goes back to the demo series");
+    ok(store.all("messages").some(m => m.template_id === "tpl_portal_demo_released" && m.body.includes(dlogin)), "the client is told the demo was released");
+    const used = crm.portalRequestAccount(C, { type: "ecn", kind: "demo", leverage: 500, demo_balance: 1000 }); ok(used.status === "requested", "the client can ask for a new demo"); store.put("accounts", Object.assign(store.get("accounts", used.id), { status: "rejected" })); }
   crm.saveSettings(ADMIN, { mt5: { auto_demo: true } }); ok(crm.mt5AutoDemo() === true, "auto-approve demo on");
   crm.saveSettings(ADMIN, { mt5: { account_creation_enabled: false } }); ok(crm.mt5AutoDemo() === false, "auto demo needs account creation on too");
   crm.saveSettings(ADMIN, { mt5: { account_creation_enabled: true, auto_demo: false } });
@@ -267,7 +285,7 @@ try {
   const rec = crm.mt5Reconcile(OPS, {}), row = rec.rows.find(r => r.login === L);
   ok(row.matched >= 3 && row.outside.some(o => /D-NOSUCH1/.test(o.comment)), "reconciliation: our requests matched by reference, the unknown one shown as made outside");
   ok(!JSON.stringify(store.all("mt5_ops")).includes(mock.cfg.password), "no secrets in mt5_ops");
-  ok(moneyCalls() === 0 && !mock.state.calls.some(c => /trade|order/.test(c.path)), "in the whole run, not one money command reached MT5");
+  ok(moneyCalls() === 0 && !mock.state.calls.some(c => /trade|order/.test(c.path) && !isDemoCall(c)), "in the whole run, not one money command reached a live MT5 account (only the client demo's practice balance)");
 
   console.log(`✔ MT5 Phase B: ${passed} checks passed (no money commands, account creation off/on with zero balance, demo, leverage, range lock, matching: exact, amount, login, late, duplicate, unknown reference; confirm needs a person and a reason without a match; withdrawals, transfers, $100 accounts)`);
 } finally { mt5.reset(); await mock.close(); }
