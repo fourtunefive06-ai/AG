@@ -263,6 +263,19 @@
     $("#soYes", m.el).addEventListener("click", async () => { m.close(); await post("logout").catch(() => {}); S.me = null; S.signedOut = true; go("login"); });
   }
 
+  /* ------------------------------------------------------------- mobile number check by WhatsApp code (Dec 24) */
+  async function phoneOtp() {
+    let to = "";
+    try { to = (await rpc("phoneOtpSend")).sent_to; } catch (e) { return toast(e.message); }
+    const m = modal("Enter the WhatsApp code", `<p class="muted" style="font-size:14px">We sent a 6-digit code to <b>${esc(to)}</b> on WhatsApp. It works for 10 minutes. Never share it with anyone, including our staff.</p>
+      <form id="po" class="grid2" novalidate>${fld("6-digit code", inp("code", "", 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*"'), "full")}<p class="form-err full" hidden></p><button class="btn pri full" type="submit">Confirm</button>
+      <button class="btn sm full" type="button" id="poAgain" disabled>Send a new code (60 s)</button></form>`);
+    const again = $("#poAgain", m.el); let left = 60; const t = setInterval(() => { left--; if (!document.body.contains(again)) return clearInterval(t); again.textContent = left > 0 ? `Send a new code (${left} s)` : "Send a new code"; again.disabled = left > 0; if (left <= 0) clearInterval(t); }, 1000);
+    again.addEventListener("click", async () => { try { await rpc("phoneOtpSend"); toast("New code sent on WhatsApp"); left = 60; again.disabled = true; const t2 = setInterval(() => { left--; if (!document.body.contains(again)) return clearInterval(t2); again.textContent = left > 0 ? `Send a new code (${left} s)` : "Send a new code"; again.disabled = left > 0; if (left <= 0) clearInterval(t2); }, 1000); } catch (e) { toast(e.message); } });
+    setTimeout(() => { const i = $("[name=code]", m.el); if (i) i.focus(); }, 50);
+    onSubmit($("#po", m.el), async v => { await rpc("phoneOtpVerify", v.code); m.close(); toast("Mobile number confirmed"); await reload(); });
+  }
+
   /* ------------------------------------------------------------- chat (Dec 24) */
   // A chat button on every page of the signed-in area. The AI answers first (when the company has switched it on), and
   // "Talk to our team" reaches a person. Polls for replies: every 4 s while open, every 30 s for the badge while closed.
@@ -369,6 +382,7 @@
       pg.innerHTML = `${nowIdx >= 0 ? `<section class="hero"><div><h2>Welcome, ${esc(c.first_name)}</h2><p>${nowIdx === 0 ? "Confirm your email to get started." : nowIdx === 1 ? "Upload your documents so we can open your live account." : nowIdx === 2 ? "You're verified. Open your live trading account." : "Your account is ready. Make your first deposit to start trading."}</p></div>
           <div class="steps">${steps.map((s, i) => `<a class="step ${s[1] ? "done" : i === nowIdx ? "now" : ""}" href="${s[3]}"><i>${s[1] ? "✓ DONE" : "STEP " + (i + 1)}</i><b>${esc(s[0])}</b><small>${esc(s[2])}</small></a>`).join("")}</div>
           ${nowIdx === 0 ? '<div><button class="btn sm" id="resend">Send the email again</button></div>' : ""}</section>` : ""}
+        ${me.config.phone_otp && !c.phone_verified_at ? `<div class="note" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>Confirm your mobile number.</b> We'll send a 6-digit code to ${esc(c.dial_code + " " + c.phone)} on WhatsApp.</span><button class="btn sm pri" type="button" data-phone-otp>Confirm by WhatsApp</button></div>` : ""}
         ${k === "rejected" || k === "resubmit" ? `<div class="note warn"><b>Documents not accepted:</b> ${esc(c.kyc.reason || "")} <a href="#documents">Upload new ones</a></div>` : ""}
         <div class="kpis"><div class="kpi"><span>Balance (live accounts)</span><b>${money(me.totals.balance)}</b><small>${live.some(a => a.balance_at) ? "Updated " + fDT(live.map(a => a.balance_at).filter(Boolean).sort().pop()) : "Live figures are in MT5"}</small></div>
           <div class="kpi"><span>Total deposited</span><b>${money(me.totals.deposits)}</b></div><div class="kpi"><span>Total withdrawn</span><b>${money(me.totals.withdrawals)}</b></div><div class="kpi"><span>Requests in progress</span><b>${me.totals.pending}</b><small><a href="#history">See transactions</a></small></div></div>
@@ -381,7 +395,7 @@
           ${me.manager ? `<section class="card"><h3>Your account manager</h3><div class="mgr"><div class="av">${esc(me.manager.name.split(" ").map(x => x[0]).join("").slice(0, 2))}</div><div><b>${esc(me.manager.name)}</b><br><span class="muted" style="font-size:13px">${esc(me.manager.email || "")}</span></div></div><div class="row" style="margin-top:12px">${me.manager.phone ? `<a class="btn sm" href="https://wa.me/${esc(me.manager.phone.replace(/\D/g, ""))}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="tel:${esc(me.manager.phone.replace(/[^\d+]/g, ""))}">Call</a>` : ""}${me.manager.email ? `<a class="btn sm" href="mailto:${esc(me.manager.email)}">Email</a>` : ""}</div></section>` : ""}
           <section class="card"><h3>Download MetaTrader 5</h3><p class="muted" style="font-size:14px">Sign in with the login and server shown on your account.</p><div class="dl" style="margin-top:12px">${platformLinks()}</div></section>
         </div></div>`;
-      wireAccCards(pg);
+      wireAccCards(pg); $$("[data-phone-otp]", pg).forEach(b => b.addEventListener("click", phoneOtp));
       const rs = $("#resend"); if (rs) rs.addEventListener("click", async () => { try { const d = await post("resend"); toast("Sent. Check your inbox and spam folder"); devLink(d.dev_link, "confirmation"); } catch (e) { toast(e.message); } });
     },
   };
@@ -815,12 +829,14 @@
           <p class="muted full" style="font-size:12.5px">${locked ? "Your name is verified. To change it, email, phone or country, contact support." : "Use your name exactly as it appears on your ID."}</p>
           <p class="form-err full" hidden></p><div class="full"><button class="btn pri" type="submit">Save details</button></div></form>
         <div style="display:grid;gap:20px">
+          ${S.me.config.phone_otp || c.phone_verified_at ? `<section class="card"><h3>Mobile number ${c.phone_verified_at ? '<span class="pill" style="--c:var(--up)">Confirmed</span>' : '<span class="pill" style="--c:var(--warn)">Not confirmed</span>'}</h3><p class="muted" style="font-size:14px">${esc(c.dial_code + " " + c.phone)}${c.phone_verified_at ? "" : " · we'll send a 6-digit code to this number on WhatsApp."}</p>${c.phone_verified_at ? "" : '<button class="btn sm pri" type="button" data-phone-otp style="margin-top:10px">Confirm by WhatsApp</button>'}</section>` : ""}
           <section class="card"><h3>Email ${c.email_verified_at ? '<span class="pill" style="--c:var(--up)">Confirmed</span>' : '<span class="pill" style="--c:var(--warn)">Not confirmed</span>'}</h3>${c.email_verified_at ? `<p class="muted" style="font-size:14px">${esc(c.email)}</p>` : `<p class="muted" style="font-size:14px">We sent a link to ${esc(c.email)}.</p><button class="btn sm" id="resend" style="margin-top:10px">Send it again</button>`}</section>
           <form id="pw" class="card" style="display:grid;gap:12px" novalidate><h3>Change password</h3>${fld("Current password", inp("current", "", 'type="password" autocomplete="current-password"'))}${fld("New password", inp("password", "", 'type="password" autocomplete="new-password"'))}<p class="form-err" hidden></p><button class="btn" type="submit">Change password</button></form>
           ${standalone() ? "" : `<section class="card"><h3>Absel Global app</h3><p class="muted" style="font-size:14px">Install the client area on your phone or computer. It opens like an app, straight to your account.</p><button class="btn sm pri" id="appBtn" style="margin-top:10px">Install the app</button></section>`}
           <section class="card" id="tf"><h3>Two-step login ${c.totp_enabled ? '<span class="pill" style="--c:var(--up)">On</span>' : '<span class="pill">Off</span>'}</h3><p class="muted" style="font-size:14px">${c.totp_enabled ? "You'll be asked for a code from your authenticator app when you sign in." : "Protect your money: ask for a code from Google Authenticator or a similar app when you sign in."}</p><button class="btn sm" id="tfBtn" style="margin-top:10px">${c.totp_enabled ? "Turn off" : "Turn on"}</button></section>
         </div></div>`;
       onSubmit($("#pf"), async v => { await rpc("updateProfile", v); toast("Saved"); await reload(); });
+      $$("[data-phone-otp]", pg).forEach(b => b.addEventListener("click", phoneOtp));
       const ab = $("#appBtn"); if (ab) ab.addEventListener("click", () => C_install(true));
       onSubmit($("#pw"), async v => { await post("password", v); toast("Password changed"); $("#pw").reset(); });
       const rs = $("#resend"); if (rs) rs.addEventListener("click", async () => { try { const d = await post("resend"); toast("Sent. Check your inbox"); devLink(d.dev_link, "confirmation"); } catch (e) { toast(e.message); } });

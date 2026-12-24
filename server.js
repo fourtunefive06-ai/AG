@@ -31,6 +31,9 @@ function aiKeyEnc(plain) { const iv = crypto.randomBytes(12), c = crypto.createC
 function aiKeyDec(blob) { try { const [iv, tag, e] = String(blob || "").split(".").map(x => Buffer.from(x, "base64")); const d = crypto.createDecipheriv("aes-256-gcm", aiKeyCipher(), iv); d.setAuthTag(tag); return Buffer.concat([d.update(e), d.final()]).toString("utf8"); } catch (err) { return ""; } }
 const aiKeyRec = () => store.get("mt5_state", "ai_keys") || { id: "ai_keys" };
 function aiKey(provider) { const e = (process.env[AI_ENV[provider]] || "").trim(); if (e) return { key: e, from: "env" }; const k = aiKeyDec(aiKeyRec()[provider]); return k ? { key: k, from: "settings" } : { key: "", from: "" }; }
+// WhatsApp through Interakt: the API key is saved by an admin (encrypted, own record) or set as INTERAKT_API_KEY
+const waKeyRec = () => store.get("mt5_state", "wa_keys") || { id: "wa_keys" };
+const waKey = () => { const e = (process.env.INTERAKT_API_KEY || "").trim(); if (e) return { key: e, from: "env" }; const k = aiKeyDec(waKeyRec().interakt); return k ? { key: k, from: "settings" } : { key: "", from: "" }; };
 function aiOpts() { const p = crm.chatAiProvider(); return Object.assign(p, { key: aiKey(p.provider).key }); }
 const aiInfo = () => Object.fromEntries(Object.keys(AI_ENV).map(p => { const k = aiKey(p); return [p, { set: !!k.key, from: k.from, last4: k.key ? k.key.slice(-4) : "", env_name: AI_ENV[p] }]; }));
 const { runSync: mt5RunSync } = require("./lib/mt5-sync.js");
@@ -96,6 +99,7 @@ async function boot() {
     unsubscribeUrl: l => (crm.getSettings().site_url || "") + "/unsubscribe?t=" + unsubToken(l.id) });
   store.transaction(() => crm.ensureDefaults());
   crm.setAiReady(() => ai.configured(aiOpts()), aiInfo);
+  channels.setInteraktKey(() => waKey().key); crm.setWaReady(() => !!waKey().key);
 
   // First start: create the admin from .env
   if (!store.all("users").some(u => u.role === "admin")) {
@@ -131,7 +135,9 @@ async function drainQueue() {
       if (!m || m.status !== "queued") continue;
       if (store.transaction(() => crm.skipQueuedImportWelcome(m.id))) continue; // imported leads: no welcome / intro
       try {
-        const r = m.channel === "email" ? await sendBranded(m.to, crm.pwMailFor(m)) : await channels.sendWhatsApp(m);
+        if (m.channel === "whatsapp" && crm.waMode() !== "all") { store.transaction(() => crm.markMessage(m.id, "skipped", { error: crm.waMode() === "off" ? "WhatsApp is switched off (Settings › WhatsApp)" : "WhatsApp is set to one-time codes only (Settings › WhatsApp)" })); continue; }
+        const lw = m.channel === "whatsapp" && m.lead_id ? store.get("leads", m.lead_id) : null;
+        const r = m.channel === "email" ? await sendBranded(m.to, crm.pwMailFor(m)) : await channels.sendWhatsApp(lw ? Object.assign({}, m, { dial_code: lw.dial_code, phone: lw.phone }) : m);
         store.transaction(() => { crm.markMessage(m.id, "sent", { provider_id: r.provider_id }); crm.pwMailDone(m.id); });
       } catch (e) {
         m.attempts = (m.attempts || 0) + 1;
@@ -321,6 +327,25 @@ const ASYNC_RPC = {
     const r = store.transaction(() => crm.staffResendVerify(u, clientId));
     const dev = await sendClientLink("verify", r.email, r.first_name, r.verify_token, true);
     return { ok: true, email: r.email, dev_link: dev || undefined };
+  },
+  // WhatsApp (Interakt): settings, the API key (encrypted, never returned) and a test code
+  waSettings(u) { const k = waKey(); return Object.assign(crm.waSettingsView(u), { key: { set: !!k.key, from: k.from, last4: k.key ? k.key.slice(-4) : "" }, provider: channels.status().whatsapp }); },
+  saveWaSettings(u, p) { crm.saveWaSettings(u, p || {}); return RPC_WA.waSettings(u); },
+  saveWaKey(u, key) {
+    if (u.role !== "admin") throw new CrmError("Only admins can change the WhatsApp key.", 403);
+    const k = String(key || "").trim(); if (!/^[A-Za-z0-9_\-.=+/]{20,400}$/.test(k)) throw new CrmError("That doesn't look like an Interakt API key. Copy the whole key from Interakt → Settings → Developer settings.", 422, { key: "Paste the whole key" });
+    store.transaction(() => { const r = waKeyRec(); r.interakt = aiKeyEnc(k); r.interakt_at = new Date().toISOString(); r.interakt_by = u.id; store.put("mt5_state", r); crm.logChatKey(u, "interakt", "saved"); });
+    return RPC_WA.waSettings(u);
+  },
+  removeWaKey(u) { if (u.role !== "admin") throw new CrmError("Only admins can change the WhatsApp key.", 403); store.transaction(() => { const r = waKeyRec(); delete r.interakt; store.put("mt5_state", r); crm.logChatKey(u, "interakt", "removed"); }); return RPC_WA.waSettings(u); },
+  async testWaOtp(u, dial, phone) {
+    if (u.role !== "admin") throw new CrmError("Only admins can send a test code.", 403);
+    const c = crm.waSettingsView(u); if (!waKey().key) throw new CrmError("Add the Interakt API key first."); if (!c.otp_template) throw new CrmError("Enter the OTP template's code name first.");
+    if (!/^\+?\d{1,4}$/.test(String(dial || "").trim()) || String(phone || "").replace(/\D/g, "").length < 6) throw new CrmError("Enter the country code (e.g. +91) and the mobile number.");
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+    try { await channels.sendWhatsAppOtp({ dial_code: dial, phone, code, template: c.otp_template, lang: c.otp_lang, copy_button: c.otp_copy_button }); }
+    catch (e) { throw new CrmError("Not sent: " + e.message); }
+    return { ok: true, code };
   },
   // Client chat AI keys (admins only). The key is typed by the admin; it is stored encrypted and never returned.
   async saveAiKey(u, provider, key) {
@@ -566,8 +591,10 @@ const PORTAL_RPC = {
   ibSubs: (c, f) => crm.portalIbSubs(c, f || {}), ibCommissions: (c, f) => crm.portalIbCommissions(c, f || {}), ibPayout: (c, d) => crm.portalIbPayout(c, d || {}), ibPayouts: c => crm.portalIbPayouts(c),
   ibMaterials: c => crm.portalIbMaterials(c), ibMaterialFile: (c, id) => crm.portalIbMaterialFile(c, id),
   // Client chat (the AI answer for chatSend is fetched in portal() below, outside the transaction)
+  phoneOtpVerify: (c, code) => crm.portalPhoneOtpVerify(c, code),
   chat: c => crm.portalChat(c), chatUnread: c => crm.portalChatUnread(c), chatTeam: c => crm.portalChatTeam(c), chatRate: (c, up) => crm.portalChatRate(c, up), chatSend: (c, t) => crm.portalChatSend(c, t),
 };
+const RPC_WA = { waSettings: (...a) => ASYNC_RPC.waSettings(...a) };
 // One AI answer at a time per chat: a second message waits for the first answer, then is answered with the whole conversation
 const aiChains = new Map();
 function chatAi(chatId) {
@@ -652,6 +679,13 @@ async function portal(req, res, p) {
         }
         const result = store.transaction(() => crm.portalMt5PasswordDone(c, accountId, r)); drainQueue();
         return send(res, 200, { ok: true, result });
+      }
+      // Phone check: the code is made by the core (only its hash is kept), sent by WhatsApp here, and never logged or returned
+      if (b.method === "phoneOtpSend") {
+        const r = store.transaction(() => crm.portalPhoneOtpStart(c));
+        try { await channels.sendWhatsAppOtp(r); }
+        catch (e) { store.transaction(() => crm.portalPhoneOtpFailed(c)); console.error("WhatsApp code not sent:", e.message); return send(res, 422, { ok: false, error: "We couldn't send the WhatsApp code right now. Please try again in a few minutes." }); }
+        return send(res, 200, { ok: true, result: { sent_to: r.masked } });
       }
       if (!fn) return send(res, 404, { ok: false, error: "Unknown action" });
       const args = Array.isArray(b.args) ? b.args.slice(0, 4) : []; if (b.method === "ibApply") args[1] = meta; // the agreement records the IP it was accepted from

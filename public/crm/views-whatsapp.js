@@ -1,0 +1,39 @@
+/* Absel CRM — Settings › WhatsApp (Interakt): the API key, what may be sent (off / one-time codes only / all approved
+   templates), the OTP template, and a test code. */
+(function () {
+  "use strict";
+  const C = window.CRM, API = C.API;
+  const { esc, $, $$, toast, confirmBox } = C;
+  const sw = (name, on, label) => `<label class="c-switch"><input type="checkbox" name="${name}" ${on ? "checked" : ""}><span>${esc(label)}</span></label>`;
+  C.views.whatsappsettings = {
+    title: "WhatsApp",
+    async render(page, r, alive) {
+      const s = await API.call("waSettings"); if (!alive()) return;
+      const k = s.key || {};
+      page.innerHTML = `<form id="waF" novalidate style="display:grid;gap:18px;max-width:980px">
+        <section class="c-card"><h3>Interakt connection <span class="c-pill" style="--c:${k.set ? "var(--up)" : "var(--warn)"}">${k.set ? "Connected · key ····" + esc(k.last4) + (k.from === "env" ? " (server environment)" : "") : "Not connected"}</span></h3>
+          <p class="muted" style="font-size:13px;margin-bottom:10px">Copy the API key from Interakt → Settings → Developer settings. It is stored encrypted and never shown again.</p>
+          ${k.from === "env" ? "" : `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="c-btn" type="button" id="waKey">${k.set ? "Replace API key" : "Add API key"}</button>${k.set ? '<button class="c-btn" type="button" id="waUnkey">Remove key</button>' : ""}</div>`}</section>
+        <section class="c-card"><h3>What WhatsApp may send</h3><div style="display:grid;gap:10px">
+          ${[["off", "Off", "Nothing is sent by WhatsApp."], ["otp_only", "One-time codes only (recommended for now)", "Only verification codes go out. Every other WhatsApp message (welcome, missed call, demo, deposit, broadcasts) is skipped and logged as skipped."], ["all", "All approved templates", "Automations and broadcasts send too, but only templates approved in Interakt (each WhatsApp template needs its Interakt code name)."]].map(([v, l, d]) => `<label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="radio" name="mode" value="${v}" ${s.mode === v ? "checked" : ""} style="margin-top:4px"><span><b>${l}</b><br><span class="muted" style="font-size:12.5px">${d}</span></span></label>`).join("")}</div></section>
+        <section class="c-card"><h3>One-time code (OTP) template</h3><div style="display:grid;gap:12px">
+          <div class="c-grid">${C.field("Template code name in Interakt", `<input class="c-in mono" name="otp_template" value="${esc(s.otp_template)}" placeholder="e.g. absel_verify_code">`)}${C.field("Language code", `<input class="c-in mono" name="otp_lang" value="${esc(s.otp_lang)}" placeholder="en">`)}</div>
+          ${sw("otp_copy_button", s.otp_copy_button, "The template has a “Copy code” button")}
+          ${sw("phone_otp", s.phone_otp, "Clients confirm their mobile number with a WhatsApp code (Dashboard and Profile)")}
+          <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px">${C.field("Test: country code", '<input class="c-in" id="tDial" value="+91" style="width:80px">')}${C.field("Mobile number", '<input class="c-in" id="tPhone" inputmode="numeric" style="width:180px">')}<button class="c-btn" type="button" id="waTest">Send a test code</button><span class="muted" id="waTestOut" style="font-size:12.5px">Save first if you changed the template.</span></div></div></section>
+        <section class="c-card"><h3>How to create the OTP template in Interakt</h3><div style="font-size:13.5px;line-height:1.6;display:grid;gap:6px">
+          <div>Interakt → Templates → New → Category <b>Authentication</b> → Language <b>English</b> → Code name e.g. <span class="mono">absel_verify_code</span>.</div>
+          <div>Body (WhatsApp writes it for Authentication templates): <span class="mono">*{{1}}* is your verification code. For your security, do not share this code.</span></div>
+          <div>Tick <b>Add expiry time</b> → 10 minutes. Button: <b>Copy code</b>. No links, no logo, no marketing words. Submit, wait for <b>Approved</b>, then type the code name above.</div></div></section>
+        <div><button class="c-btn pri" type="submit">Save WhatsApp settings</button></div></form>`;
+      const f = $("#waF", page);
+      f.addEventListener("submit", async e => { e.preventDefault();
+        const q = n => f.elements[n];
+        try { await API.call("saveWaSettings", { mode: (f.querySelector("[name=mode]:checked") || {}).value, otp_template: q("otp_template").value, otp_lang: q("otp_lang").value, otp_copy_button: q("otp_copy_button").checked, phone_otp: q("phone_otp").checked }); toast("WhatsApp settings saved"); C.render(); } catch (err) { toast(err.message); } });
+      const kb = $("#waKey", f); if (kb) kb.addEventListener("click", () => C.modal({ title: "Interakt API key", submit: "Save key", body: `<p class="muted" style="font-size:13px">Interakt → Settings → Developer settings → copy the API key. Paste the whole key.</p>${C.field("API key", '<input class="c-in mono" name="key" type="password" autocomplete="off" spellcheck="false" required>')}`,
+        onSubmit: async v => { await API.call("saveWaKey", v.key); toast("Interakt key saved"); C.render(); } }));
+      const ub = $("#waUnkey", f); if (ub) ub.addEventListener("click", async () => { if (!(await confirmBox("Remove the Interakt key?", "WhatsApp stops sending until a key is added again.", "Remove key"))) return; try { await API.call("removeWaKey"); toast("Key removed"); C.render(); } catch (e) { toast(e.message); } });
+      $("#waTest", f).addEventListener("click", async () => { const out = $("#waTestOut", f); out.textContent = "Sending…"; try { const r = await API.call("testWaOtp", $("#tDial", f).value, $("#tPhone", f).value); out.innerHTML = `<b style="color:var(--up)">Sent</b> · the WhatsApp should show code <span class="mono">${esc(r.code)}</span>`; } catch (e) { out.innerHTML = `<b style="color:var(--down)">${esc(e.message)}</b>`; } });
+    },
+  };
+})();
