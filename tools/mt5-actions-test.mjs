@@ -99,6 +99,11 @@ try {
   ok(store.get("accounts", demo.id).balance === 0, "api mode: no practice balance picked or kept by us");
   await execute(ctx, crm.mt5AccountCreate(crm.SYSTEM, demo.id).op);
   ok(store.get("accounts", demo.id).status === "open" && store.get("accounts", demo.id).group === GD && mock.state.accounts.get(store.get("accounts", demo.id).login).Balance === 0 && moneyCalls() === 0, "demo account created in the demo group, nothing deposited");
+  { const da = store.get("accounts", demo.id), dop = store.all("mt5_ops").find(o => o.account_id === demo.id && o.kind === "create_account");
+    ok(Number(da.login) >= 51110001 && Number(da.login) <= 51111000 && dop.name === "Demo - Amina Okoro", "client demo: login from the demo series 51110001–51111000, MT5 name “Demo - <client name>”");
+    ok(store.get("mt5_unlinked", "DM" + da.login).status === "client", "the demo login is kept for this client (not given to a sales demo)");
+    const me = crm.portalMe(C); ok(me.config.demo_account_types.map(t => t.id).join() === "ecn", "client area: demo offers only the types with a demo group");
+    let er = null; try { crm.portalRequestAccount(C, { type: "stp", kind: "demo", leverage: 100 }); } catch (e) { er = e; } ok(er && /isn't available/.test(er.message), "demo for a type without a demo group is refused"); }
   crm.saveSettings(ADMIN, { mt5: { auto_demo: true } }); ok(crm.mt5AutoDemo() === true, "auto-approve demo on");
   crm.saveSettings(ADMIN, { mt5: { account_creation_enabled: false } }); ok(crm.mt5AutoDemo() === false, "auto demo needs account creation on too");
   crm.saveSettings(ADMIN, { mt5: { account_creation_enabled: true, auto_demo: false } });

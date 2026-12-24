@@ -430,8 +430,9 @@
     },
   };
   function newAccount(pg, r) {
-    const me = S.me, kind = r.q.kind === "demo" ? "demo" : "live", c = me.client, types = me.config.account_types;
+    const me = S.me, kind = r.q.kind === "demo" ? "demo" : "live", c = me.client, types = kind === "demo" && me.config.demo_account_types ? me.config.demo_account_types : me.config.account_types;
     const blocked = kind === "live" && me.config.require_kyc_for_live && c.kyc.status !== "approved";
+    if (!types.length) { pg.innerHTML = `<div class="seg"><a class="btn sm" href="#accounts/new">Live account</a></div><div class="note warn">Demo accounts aren't available right now. Please try again later or ask your account manager.</div>`; return; }
     pg.innerHTML = `<div class="seg"><button data-k="live" class="${kind === "live" ? "on" : ""}">Live account</button><button data-k="demo" class="${kind === "demo" ? "on" : ""}">Demo account</button></div>
       ${!c.email_verified_at ? '<div class="note warn">Confirm your email first. We sent you a link when you registered.</div>' : ""}
       ${blocked ? `<div class="note warn">Your documents need to be approved before we open a live account. <a href="#documents">Upload documents</a>. You can open a demo account now.</div>` : ""}
