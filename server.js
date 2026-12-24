@@ -21,7 +21,18 @@ const channels = require("./lib/channels.js");
 const b2b = require("./lib/b2binpay.js");
 const cyrafa = require("./lib/cyrafa.js");
 const mt5 = require("./lib/mt5.js");
-const ai = require("./lib/ai.js"); // client chat assistant (Claude API); off until ANTHROPIC_API_KEY is set
+const ai = require("./lib/ai.js"); // client chat assistant: Gemini or Claude, chosen in Settings › Client chat
+/* AI keys: from the environment (GEMINI_API_KEY / ANTHROPIC_API_KEY), else saved by an admin in Settings › Client chat.
+   Saved keys are encrypted (AES-256-GCM, key derived from SESSION_SECRET) in their own record, never in the settings
+   document, and are never sent back to any browser: the page only learns whether a key is set and its last 4 characters. */
+const AI_ENV = { gemini: "GEMINI_API_KEY", claude: "ANTHROPIC_API_KEY" };
+const aiKeyCipher = () => crypto.createHash("sha256").update("ai-keys:" + (process.env.SESSION_SECRET || "")).digest();
+function aiKeyEnc(plain) { const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", aiKeyCipher(), iv), e = Buffer.concat([c.update(String(plain), "utf8"), c.final()]); return [iv, c.getAuthTag(), e].map(b => b.toString("base64")).join("."); }
+function aiKeyDec(blob) { try { const [iv, tag, e] = String(blob || "").split(".").map(x => Buffer.from(x, "base64")); const d = crypto.createDecipheriv("aes-256-gcm", aiKeyCipher(), iv); d.setAuthTag(tag); return Buffer.concat([d.update(e), d.final()]).toString("utf8"); } catch (err) { return ""; } }
+const aiKeyRec = () => store.get("mt5_state", "ai_keys") || { id: "ai_keys" };
+function aiKey(provider) { const e = (process.env[AI_ENV[provider]] || "").trim(); if (e) return { key: e, from: "env" }; const k = aiKeyDec(aiKeyRec()[provider]); return k ? { key: k, from: "settings" } : { key: "", from: "" }; }
+function aiOpts() { const p = crm.chatAiProvider(); return Object.assign(p, { key: aiKey(p.provider).key }); }
+const aiInfo = () => Object.fromEntries(Object.keys(AI_ENV).map(p => { const k = aiKey(p); return [p, { set: !!k.key, from: k.from, last4: k.key ? k.key.slice(-4) : "", env_name: AI_ENV[p] }]; }));
 const { runSync: mt5RunSync } = require("./lib/mt5-sync.js");
 const { renderEmail, configOf } = require("./lib/email-layout.js");
 const mt5Actions = require("./lib/mt5-actions.js");
@@ -84,7 +95,7 @@ async function boot() {
     hashToken: t => crypto.createHash("sha256").update(String(t)).digest("hex"),
     unsubscribeUrl: l => (crm.getSettings().site_url || "") + "/unsubscribe?t=" + unsubToken(l.id) });
   store.transaction(() => crm.ensureDefaults());
-  crm.setAiReady(() => ai.configured());
+  crm.setAiReady(() => ai.configured(aiOpts()), aiInfo);
 
   // First start: create the admin from .env
   if (!store.all("users").some(u => u.role === "admin")) {
@@ -311,6 +322,23 @@ const ASYNC_RPC = {
     const dev = await sendClientLink("verify", r.email, r.first_name, r.verify_token, true);
     return { ok: true, email: r.email, dev_link: dev || undefined };
   },
+  // Client chat AI keys (admins only). The key is typed by the admin; it is stored encrypted and never returned.
+  async saveAiKey(u, provider, key) {
+    if (u.role !== "admin") throw new CrmError("Only admins can change AI keys.", 403);
+    if (!AI_ENV[provider]) throw new CrmError("Unknown AI provider.");
+    const k = String(key || "").trim(); if (!/^[A-Za-z0-9_\-.]{20,300}$/.test(k)) throw new CrmError("That doesn't look like an API key. Copy the whole key and paste it again.", 422, { key: "Paste the whole key" });
+    const t = await ai.test({ provider, key: k, model: provider === crm.chatAiProvider().provider ? crm.chatAiProvider().model : ai.DEFAULT_MODEL[provider] });
+    if (!t.ok && !/model|not found|404/i.test(t.error || "")) throw new CrmError("The key didn't work: " + t.error + ". Nothing was saved.", 422, { key: "Key refused" });
+    store.transaction(() => { const r = aiKeyRec(); r[provider] = aiKeyEnc(k); r[provider + "_at"] = new Date().toISOString(); r[provider + "_by"] = u.id; store.put("mt5_state", r); crm.logChatKey(u, provider, "saved"); });
+    return { keys: aiInfo(), test: t };
+  },
+  removeAiKey(u, provider) {
+    if (u.role !== "admin") throw new CrmError("Only admins can change AI keys.", 403);
+    if (!AI_ENV[provider]) throw new CrmError("Unknown AI provider.");
+    store.transaction(() => { const r = aiKeyRec(); delete r[provider]; store.put("mt5_state", r); crm.logChatKey(u, provider, "removed"); });
+    return { keys: aiInfo() };
+  },
+  async testAi(u) { if (u.role !== "admin") throw new CrmError("Only admins can test the AI.", 403); const o = aiOpts(); return Object.assign(await ai.test(o), { provider: o.provider, model: o.model }); },
   // Lists the B2BINPAY wallets so the admin can pick the wallet ID for a payment method
   async gatewayWallets(u) { if (u.role !== "admin") throw new CrmError("Only admins can see payment gateway wallets.", 403); return b2b.wallets(); },
   async dial(u, leadId) {
@@ -546,7 +574,7 @@ function chatAi(chatId) {
   const run = async () => {
     const ctx = store.transaction(() => crm.chatAiContext(chatId)); if (!ctx) return null;
     if (!ctx.messages.length || ctx.messages[ctx.messages.length - 1].role !== "user") return null; // already answered
-    const out = await ai.answer(ctx);
+    const out = await ai.answer(ctx, aiOpts());
     if (out.error) console.error(`✖ Chat AI (${chatId}): ${out.error}`);
     const r = store.transaction(() => crm.chatAiReply(chatId, out.error ? { error: out.error } : out)); drainQueue(); return r;
   };
