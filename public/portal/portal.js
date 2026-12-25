@@ -709,7 +709,7 @@
     },
     links(box, d) {
       const p = d.partner, L = p.links || {};
-      box.innerHTML = `<section class="card"><h3>Your partner code <span class="pill mono" style="--c:var(--cta)">${esc(p.code)}</span></h3><p class="muted" style="font-size:14px">People who open the link (or type the code when they register) are linked to you for good.</p>
+      box.innerHTML = `<section class="card"><h3>Your partner code <span class="pill mono" style="--c:var(--cta)">${esc(p.code)}</span></h3><p class="muted" style="font-size:14px">The link opens our one-page sign-up: your client confirms a code, picks the account, sends an ID photo and gets the MT5 login in minutes. People who open it (or type the code when they register) are linked to you for good.</p>
           <div class="row" style="margin-top:12px;flex-wrap:wrap"><input class="in mono" readonly value="${esc(L.main)}" style="flex:1;min-width:0"><button class="btn pri" data-copy="${esc(L.main)}">Copy link</button><button class="btn" data-copy="${esc(p.code)}">Copy code</button></div>
           <div class="qr" id="ibQr" style="margin-top:14px"></div></section>
         <section class="card"><h3>Campaign links</h3><p class="muted" style="font-size:14px">Add a campaign name to see which channel brings clients (for example telegram, youtube or march-webinar).</p>

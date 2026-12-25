@@ -9,6 +9,9 @@
   const $ = (s, r) => (r || document).querySelector(s);
   // restricted countries (Absel Global doesn't accept them): they can register, so the team sees them highlighted and rejects them
   C.isRestricted = name => !!name && ((C.state.meta && C.state.meta.restricted_countries) || []).includes(String(name).trim());
+  // Quick Start (one-page sign-up): label and where the person got to
+  const QS_STEP = { details: "Stopped at: code", code: "Code confirmed · choosing account", account: "Login created · ID not sent", kyc_sent: "ID check waiting" };
+  C.qsTag = (qs, withStep) => qs ? ' <span class="c-tag bad" style="background:#D7263D">QUICK START</span>' + (withStep && qs.step ? `<small style="display:block;color:var(--warn);font-weight:600">${esc(QS_STEP[qs.step] || qs.step)}</small>` : "") : "";
   C.ctry = name => esc(name || "") + (C.isRestricted(name) ? ' <span class="c-tag bad" title="Absel Global does not accept clients from this country. Reject.">RESTRICTED</span>' : "");
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const num = n => (n == null || isNaN(n) ? "–" : Number(n).toLocaleString());
@@ -238,6 +241,7 @@
       { title: "", items: [
         ["mkt", "Marketing overview", "pie", isMkt, "", "Leads, cost and FTDs by channel and campaign"],
         ["campaigns", "Campaigns & spend", "megaphone", isMkt, "", "Campaigns, budgets and spend"],
+        ["quickstart", "Quick Start page", "send", () => isMkt() || isOps(), "", "One-page sign-up for ads and partner links: settings and tracked links"],
         ["bonuscamp", "Bonus campaigns", "gift", () => isMkt() || isOps() || role() === "marketing_manager", "", "Joining, FTD and deposit bonuses as MT5 credit: campaigns and approvals"],
         ["broadcasts", "Broadcasts", "send", isMkt, "broadcasts", "One WhatsApp or email to a group of leads"],
         ["sources", "Lead sources", "plug", isMkt, "", "Website, Meta, Google and API lead sources"],

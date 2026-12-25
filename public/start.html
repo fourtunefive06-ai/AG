@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Open your MT5 account in minutes | Absel Global</title>
+<meta name="description" content="Open a live MT5 trading account with Absel Global in a few minutes: confirm a code, pick your account, send an ID photo and get your login on screen.">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:Inter,system-ui,sans-serif;color:#14213D;background:#F4F6FA;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit}
+.page{min-height:100vh;display:flex;flex-wrap:wrap}
+.side{flex:1 1 560px;background:#132845;color:#fff;padding:32px clamp(20px,5vw,64px);display:flex;flex-direction:column;gap:22px}
+.main{flex:1 1 480px;display:flex;align-items:center;justify-content:center;padding:28px 16px}
+.logo{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.logo img{height:36px;width:auto}
+.logo a{color:#C9D3E6;font-size:13.5px}
+.badge{align-self:flex-start;font-size:12px;font-weight:700;letter-spacing:.06em;background:rgba(230,57,70,.18);color:#FF8A94;border-radius:20px;padding:6px 12px}
+h1{margin:0;font-size:clamp(30px,4.2vw,46px);line-height:1.07;letter-spacing:-.02em;font-weight:800}
+h1 em{font-style:normal;color:#FF5A67}
+.lede{margin:0;font-size:17px;line-height:1.55;color:#C9D3E6;max-width:560px}
+.hl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.hl div{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 16px}
+.hl b{display:block;font-size:24px;font-weight:800}.hl span{display:block;font-size:12.5px;color:#C9D3E6;margin-top:3px}
+.terms{background:#fff;color:#14213D;border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.terms ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:13.5px;line-height:1.45;color:#3F4B66}
+.terms li{display:grid;grid-template-columns:22px 1fr;gap:6px}.terms li b{color:#14213D}
+.ok{color:#127A4B;font-weight:800}.no{color:#B3132A;font-weight:800}.inf{color:#1D3558;font-weight:800}
+.trust{display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;color:#DDE4F1}
+.legal{margin:auto 0 0;font-size:11.5px;line-height:1.5;color:#93A1BD}
+.card{width:100%;max-width:540px;background:#fff;border-radius:20px;box-shadow:0 20px 60px rgba(19,40,69,.12);padding:28px clamp(18px,4vw,36px);display:flex;flex-direction:column;gap:16px}
+.partner{background:#EEF3FF;border-radius:10px;padding:9px 12px;font-size:13px;color:#1D3558}
+.steps{display:flex;gap:8px}.steps div{flex:1;display:flex;flex-direction:column;gap:6px}.steps i{height:5px;border-radius:3px;background:#E1E6F0}.steps span{font-size:11.5px;font-weight:700;color:#8A93A6}
+.steps .done i{background:#127A4B}.steps .cur i{background:#D7263D}.steps .done span,.steps .cur span{color:#14213D}
+h2{margin:0;font-size:23px}.sub{margin:5px 0 0;color:#5B6782;font-size:14.5px;line-height:1.45}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.lb{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px;color:#3F4B66}
+.in{width:100%;min-height:48px;border-radius:10px;border:1.5px solid #CFD6E4;padding:0 14px;font-size:15px;color:#14213D;background:#fff}
+.in:focus{outline:none;border-color:#1D3558;box-shadow:0 0 0 3px rgba(29,53,88,.15)}
+.bad .in,.in.bad{border-color:#D7263D}
+.err{font-size:12px;font-weight:600;color:#B3132A;min-height:0}
+.phone{display:flex;gap:8px}.phone .in:first-child{width:78px;flex:none}
+.pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{min-height:54px;border-radius:12px;border:2px solid #E1E6F0;background:#fff;font-weight:600;font-size:14px;color:#14213D;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px;text-align:center}
+.opt small{font-size:11.5px;font-weight:600;color:#127A4B}.opt[disabled]{opacity:.55;cursor:not-allowed}.opt[disabled] small{color:#8A5200}
+.opt.on{border-color:#1D3558;background:#F3F6FC}
+.type{text-align:left;align-items:flex-start;padding:14px}.type b{font-size:17px}.type span{font-size:13px;font-weight:500;color:#3F4B66}
+.levs{display:flex;gap:8px;flex-wrap:wrap}.lev{min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #CFD6E4;background:#fff;color:#3F4B66;font-weight:700;font-size:13.5px;cursor:pointer}.lev.on{background:#1D3558;border-color:#1D3558;color:#fff}
+.chk{display:flex;gap:10px;font-size:13px;color:#3F4B66;line-height:1.45;align-items:flex-start}.chk input{width:18px;height:18px;flex:none;margin-top:1px}
+.chk a{color:#1D3558}
+.cta{min-height:54px;width:100%;border:0;border-radius:12px;background:#D7263D;color:#fff;font-weight:700;font-size:16px;cursor:pointer}
+.cta:hover{background:#BF1F34}.cta[disabled]{opacity:.6;cursor:wait}
+.ghost{min-height:44px;border:1.5px solid #CFD6E4;border-radius:10px;background:#fff;font-weight:600;font-size:14px;color:#1D3558;cursor:pointer;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.link{border:0;background:none;padding:0;color:#1D3558;font-weight:600;font-size:13px;text-decoration:underline;cursor:pointer}
+.code{display:flex;gap:8px}.code input{width:100%;height:62px;border-radius:12px;border:1.5px solid #CFD6E4;text-align:center;font:600 26px 'JetBrains Mono',monospace;color:#14213D}
+.code input:focus{outline:none;border-color:#1D3558}
+.docs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.doc{position:relative;min-height:124px;border-radius:14px;border:2px dashed #CFD6E4;background:#FAFBFD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;text-align:center;font-weight:600;font-size:13px;cursor:pointer;overflow:hidden}
+.doc input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.doc i{width:34px;height:34px;border-radius:17px;background:#1D3558;color:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:18px}
+.doc small{font-size:11.5px;font-weight:500;color:#5B6782}
+.doc.ok{border-style:solid;border-color:#127A4B;background:#F1FAF5}.doc.ok i{background:#127A4B}
+.doc.busy i{background:#8A93A6}
+.ring{width:132px;height:132px;border-radius:66px;display:flex;align-items:center;justify-content:center;margin:0 auto}
+.ring div{width:108px;height:108px;border-radius:54px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring b{font:600 30px 'JetBrains Mono',monospace}.ring span{font-size:11px;color:#5B6782}
+.list{display:grid;gap:8px;font-size:14px}
+.center{text-align:center}
+.acc{background:#132845;color:#fff;border-radius:16px;padding:18px 20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
+.acc small{display:block;font-size:12px;color:#93A1BD;font-weight:600}.acc b{font-size:20px}.mono{font-family:'JetBrains Mono',monospace}
+.note{background:#F4F6FA;border-radius:12px;padding:12px 14px;font-size:13px;color:#3F4B66;line-height:1.5}
+.warn{background:#FFF1D6;color:#6B4100}
+.dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+[hidden]{display:none!important}
+@media (max-width:640px){.hl{grid-template-columns:1fr 1fr 1fr;gap:8px}.hl div{padding:10px 12px}.hl b{font-size:18px}.hl span{font-size:11px}.side{padding:16px 18px 18px;gap:12px}h1{font-size:27px}.lede,.badge{display:none}.side .terms,.side .trust,.side .legal{display:none}.main{padding:0;align-items:flex-start}.card{border-radius:0;box-shadow:none;max-width:none;min-height:60vh}.g2.sm1{grid-template-columns:1fr}.docs{grid-template-columns:1fr}.doc{min-height:64px;flex-direction:row;justify-content:flex-start;padding:0 14px;text-align:left}.dl{grid-template-columns:1fr}}
+.mterms{display:none;font-size:13px;color:#3F4B66}.mterms summary{font-weight:700;color:#1D3558;cursor:pointer;min-height:32px}.mterms ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;line-height:1.45}.mterms li{display:grid;grid-template-columns:22px 1fr;gap:6px}@media (max-width:640px){.mterms{display:block}}
+</style>
+</head>
+<body>
+<div class="page">
+  <section class="side">
+    <div class="logo"><img src="/assets/absel-global-logo-white.png" alt="Absel Global" width="85" height="36"><a href="/portal/">Already a client? Log in</a></div>
+    <span class="badge" id="offerBadge">NEW ACCOUNTS</span>
+    <h1 id="hTitle">Your MT5 trading account, ready in minutes.</h1>
+    <p class="lede">A few short steps on this page. We check your ID while you wait, then your login appears on screen.</p>
+    <div class="hl" id="hl"></div>
+    <div class="terms" id="terms" hidden><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:15px">The bonus in plain words</b></div><ul id="termsList"></ul></div>
+    <div class="trust"><span>✓ FSC Mauritius · GB25205423</span><span>✓ Segregated client money</span><span>✓ Account manager on WhatsApp</span></div>
+    <p class="legal" id="legal">CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage. Absel Global is a trading name of Absel Markets, licensed by the Financial Services Commission of Mauritius.</p>
+  </section>
+  <main class="main"><div class="card" id="card" aria-live="polite"><p class="sub">Loading…</p></div></main>
+</div>
+<script src="/countries.js?v=1"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var ls = { get: function (k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  var ss = { get: function (k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (e) { return null; } }, set: function (k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del: function (k) { try { sessionStorage.removeItem(k); } catch (e) {} } };
+  var DAY = 864e5;
+
+  /* ---------- tracking: UTM, click IDs and the partner code; first touch kept for 90 days ---------- */
+  var KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "fbclid", "ttclid"];
+  var q = new URLSearchParams(location.search), att = ls.get("ag_qs_attr");
+  var found = {}; KEYS.forEach(function (k) { var v = q.get(k); if (v) found[k] = v.slice(0, 200); });
+  if (Object.keys(found).length && !(att && att.t > Date.now() - 90 * DAY)) { found.landing = location.href.split("#")[0].slice(0, 300); found.t = Date.now(); ls.set("ag_qs_attr", found); att = found; }
+  if (!att || att.t <= Date.now() - 90 * DAY) att = { landing: location.href.split("#")[0].slice(0, 300) };
+  var ibNew = String(q.get("ib") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12), ibOld = ls.get("ag_ib");
+  if (ibNew && !(ibOld && ibOld.t > Date.now() - 90 * DAY)) ls.set("ag_ib", { code: ibNew, t: Date.now() });
+  var ib = (function () { var o = ls.get("ag_ib"); return o && o.t > Date.now() - 90 * DAY ? o.code : ""; })();
+
+  function track(ev, extra) {
+    var d = Object.assign({ event: ev, qs_step: ev }, extra || {});
+    try { (window.dataLayer = window.dataLayer || []).push(d); } catch (e) {}
+    try { var fb = { qs_start: "Lead", qs_account_created: "CompleteRegistration", qs_kyc_submitted: "SubmitApplication", qs_account_opened: "StartTrial" }[ev]; if (window.fbq && fb) window.fbq("track", fb); } catch (e) {}
+    try { if (window.gtag) window.gtag("event", ev, extra || {}); } catch (e) {}
+    try { var tt = { qs_start: "SubmitForm", qs_account_created: "CompleteRegistration", qs_account_opened: "CompletePayment" }[ev]; if (window.ttq && tt) window.ttq.track(tt); } catch (e) {}
+  }
+  function loadTracking(t) {
+    t = t || {};
+    if (t.gtm) { (function (w, d, s, l, i) { w[l] = w[l] || []; w[l].push({ "gtm.start": new Date().getTime(), event: "gtm.js" }); var f = d.getElementsByTagName(s)[0], j = d.createElement(s); j.async = true; j.src = "https://www.googletagmanager.com/gtm.js?id=" + i; f.parentNode.insertBefore(j, f); })(window, document, "script", "dataLayer", t.gtm); }
+    if (t.ga4) { var g = document.createElement("script"); g.async = true; g.src = "https://www.googletagmanager.com/gtag/js?id=" + t.ga4; document.head.appendChild(g); window.dataLayer = window.dataLayer || []; window.gtag = function () { window.dataLayer.push(arguments); }; window.gtag("js", new Date()); window.gtag("config", t.ga4); }
+    if (t.meta) { !function (f, b, e, v, n, t2, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); }; if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = "2.0"; n.queue = []; t2 = b.createElement(e); t2.async = !0; t2.src = v; s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t2, s); }(window, document, "script", "https://connect.facebook.net/en_US/fbevents.js"); window.fbq("init", t.meta); window.fbq("track", "PageView"); }
+    if (t.tiktok) { !function (w, d, t3) { w.TiktokAnalyticsObject = t3; var tq = w[t3] = w[t3] || []; tq.methods = ["page", "track", "identify", "instances", "debug", "on", "off", "once", "ready", "alias", "group", "enableCookie", "disableCookie"]; tq.setAndDefer = function (o, e) { o[e] = function () { o.push([e].concat(Array.prototype.slice.call(arguments, 0))); }; }; for (var i = 0; i < tq.methods.length; i++) tq.setAndDefer(tq, tq.methods[i]); tq.load = function (e) { var s = d.createElement("script"); s.async = true; s.src = "https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=" + e + "&lib=" + t3; var x = d.getElementsByTagName("script")[0]; x.parentNode.insertBefore(s, x); }; tq.load(t.tiktok); tq.page(); }(window, document, "ttq"); }
+  }
+
+  /* ---------- API ---------- */
+  function api(path, body) {
+    return fetch("/api/portal/qs/" + path, body === undefined ? { credentials: "same-origin" } : { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Requested-With": "absel-qs" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Something went wrong. Please try again." }; }).then(function (j) { if (!j.ok) { var e = new Error(j.error || "Something went wrong."); e.fields = j.fields || {}; e.status = r.status; throw e; } return j.result; }); },
+        function () { var e = new Error("You seem to be offline. Check your connection and try again."); e.fields = {}; throw e; });
+  }
+
+  var TERMS = "", CFG = null, S = ss.get("qs_state") || {}, card = $("#card"), timer = null, poll = null;
+  function save() { ss.set("qs_state", S); }
+  var STEP_NAMES = ["Details", "Code", "Account", "ID check"];
+  function stepsBar(cur) { return '<div class="steps">' + STEP_NAMES.map(function (n, i) { return '<div class="' + (i < cur ? "done" : i === cur ? "cur" : "") + '"><i></i><span>' + (i + 1) + ". " + n + "</span></div>"; }).join("") + "</div>"; }
+  function partnerBox() { return CFG && CFG.partner ? '<div class="partner">Invited by partner <b class="mono">' + esc(CFG.partner) + "</b></div>" : ""; }
+  function fieldErr(form, e) { $$(".err", form).forEach(function (x) { x.textContent = ""; }); $$(".lb", form).forEach(function (x) { x.classList.remove("bad"); }); var first = null; Object.keys(e.fields || {}).forEach(function (k) { var el = form.querySelector('[name="' + k + '"]'); if (el) { var lb = el.closest(".lb"); if (lb) { lb.classList.add("bad"); var er = $(".err", lb); if (er) er.textContent = e.fields[k]; } first = first || el; } }); var ge = $(".gerr", form); if (ge) { ge.textContent = e.message; ge.hidden = false; } if (first) first.focus(); }
+  function busy(btn, on, txt) { if (!btn) return; if (on) { btn.dataset.t = btn.textContent; btn.textContent = txt || "Please wait…"; btn.disabled = true; } else { btn.textContent = btn.dataset.t || btn.textContent; btn.disabled = false; } }
+  function stop() { clearInterval(timer); clearInterval(poll); timer = poll = null; }
+  function top() { if (window.innerWidth <= 640) setTimeout(function () { var y = card.getBoundingClientRect().top + window.scrollY; window.scrollTo({ top: y, behavior: "smooth" }); }, 30); }
+
+  /* ---------- left side: offer, highlights, bonus terms ---------- */
+  function side() {
+    var b = CFG.bonus;
+    if (b) { $("#hTitle").innerHTML = "Your MT5 trading account with a <em>$" + esc(b.amount) + " bonus</em>, ready in minutes."; $("#offerBadge").textContent = "NEW ACCOUNTS · LIMITED OFFER"; document.title = "MT5 account + $" + b.amount + " bonus in minutes | Absel Global"; }
+    var hl = (b ? [{ v: "$" + b.amount, t: "Trading bonus on your first account" }] : []).concat(CFG.highlights || []).slice(0, 3);
+    $("#hl").innerHTML = hl.map(function (h) { return "<div><b>" + esc(h.v) + "</b><span>" + esc(h.t) + "</span></div>"; }).join("");
+    if (b) {
+      var li = ['<li><span class="ok">✓</span><span><b>Profits are yours.</b> What you earn trading the bonus can be withdrawn, and we pay it in full when your trades and account follow the bonus policy.</span></li>',
+        '<li><span class="no">✕</span><span><b>The $' + esc(b.amount) + " itself can't be withdrawn.</b> It's trading credit and is removed in full at your first withdrawal" + (b.expiry && b.expiry !== "never" ? ", or " + esc(b.expiry) : "") + ".</span></li>",
+        '<li><span class="inf">i</span><span>To withdraw: verified ID, email and mobile number. Hedging between accounts, arbitrage and second accounts aren\'t allowed.</span></li>',
+        '<li><span class="inf">i</span><span>One bonus per person, phone number and device.</span></li>'];
+      if (b.terms) li.push('<li><span class="inf">i</span><span>' + esc(b.terms) + "</span></li>");
+      TERMS = li.join(""); $("#termsList").innerHTML = TERMS; $("#terms").hidden = false;
+    }
+    if (CFG.risk_warning) $("#legal").textContent = CFG.risk_warning + " " + (CFG.legal_line || "");
+  }
+
+  /* ---------- step 1: details ---------- */
+  function details() {
+    stop();
+    var C = (window.ABSEL_COUNTRIES || { list: [] }).list.slice().sort(function (a, b) { return a[0].localeCompare(b[0]); }), d = S.d || {};
+    var wa = CFG.channels && CFG.channels.whatsapp, ch = S.channel === "whatsapp" && wa ? "whatsapp" : "email";
+    card.innerHTML = partnerBox() + stepsBar(0) +
+      '<div><h2>Start with your details</h2><p class="sub">As they appear on your ID.</p></div>' +
+      '<form id="f" novalidate style="display:flex;flex-direction:column;gap:14px">' +
+      '<div class="g2"><label class="lb">First name<input class="in" name="first_name" autocomplete="given-name" value="' + esc(d.first_name) + '"><span class="err"></span></label><label class="lb">Last name<input class="in" name="last_name" autocomplete="family-name" value="' + esc(d.last_name) + '"><span class="err"></span></label></div>' +
+      '<label class="lb">Email<input class="in" type="email" name="email" autocomplete="email" value="' + esc(d.email) + '"><span class="err"></span></label>' +
+      '<div class="g2 sm1"><label class="lb">Country of residence<select class="in" name="country" id="cty"><option value="">Select</option>' + C.map(function (c) { return '<option value="' + esc(c[0]) + '" data-dial="' + esc(c[1]) + '"' + (d.country === c[0] ? " selected" : "") + ">" + esc(c[0]) + "</option>"; }).join("") + '</select><span class="err"></span></label>' +
+      '<label class="lb">Mobile number<div class="phone"><input class="in" name="dial_code" id="dial" aria-label="Country code" inputmode="tel" value="' + esc(d.dial_code || "+") + '"><input class="in" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" aria-label="Mobile number" value="' + esc(d.phone) + '"></div><span class="err"></span></label></div>' +
+      '<div class="lb">Send my code by<div class="pick"><button type="button" class="opt' + (ch === "email" ? " on" : "") + '" data-ch="email">Email<small>Works now</small></button><button type="button" class="opt' + (ch === "whatsapp" ? " on" : "") + '" data-ch="whatsapp"' + (wa ? "" : " disabled") + ">WhatsApp<small>" + (wa ? "Works now" : "Coming soon") + "</small></button></div></div>" +
+      '<input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">' +
+      '<label class="chk lb" style="flex-direction:row;font-weight:500"><input type="checkbox" name="terms"' + (d.terms ? " checked" : "") + '><span>I\'m 18 or older and accept the <a href="https://abselmarkets.com/termsOfUse" target="_blank" rel="noopener">client agreement</a>, bonus terms, <a href="https://abselmarkets.com/privacyPolicy" target="_blank" rel="noopener">privacy policy</a> and <a href="https://abselmarkets.com/riskDisclosure" target="_blank" rel="noopener">risk disclosure</a>.<span class="err" style="display:block"></span></span></label>' +
+      '<p class="err gerr" hidden></p><button class="cta" type="submit">Send my code</button>' +
+      '<p class="sub" style="text-align:center;font-size:12.5px;margin:0">We send a 6-digit code to confirm it\'s you. No spam.</p></form>' +
+      (TERMS ? '<details class="mterms"><summary>Bonus terms in plain words</summary><ul>' + TERMS + "</ul></details>" : "");
+    var f = $("#f");
+    $("#cty").addEventListener("change", function () { var o = this.options[this.selectedIndex]; if (o && o.dataset.dial) $("#dial").value = o.dataset.dial; });
+    $$("[data-ch]", f).forEach(function (b) { b.addEventListener("click", function () { if (b.disabled) return; S.channel = b.dataset.ch; $$("[data-ch]", f).forEach(function (x) { x.classList.toggle("on", x === b); }); }); });
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault(); var v = {}; $$("input,select", f).forEach(function (el) { v[el.name] = el.type === "checkbox" ? el.checked : el.value.trim(); });
+      S.d = { first_name: v.first_name, last_name: v.last_name, email: v.email, country: v.country, dial_code: v.dial_code, phone: v.phone, terms: v.terms }; save();
+      var btn = $(".cta", f); busy(btn, true, "Sending your code…");
+      api("start", Object.assign({}, v, att, { ib: ib, channel: S.channel === "whatsapp" ? "whatsapp" : "email" })).then(function (r) {
+        S.token = r.token; S.channel = r.channel; S.sent_to = r.sent_to; S.step = "code"; save(); track("qs_start", { method: r.channel }); code(r.dev_code);
+      }, function (e) { busy(btn, false); fieldErr(f, e); var ge = $(".gerr", f); if (ge && (e.fields || {}).email === "Already registered") ge.innerHTML = esc("You already have an account with this email.") + ' <a href="/portal/">Log in</a>'; });
+    });
+  }
+
+  /* ---------- step 2: code ---------- */
+  function code(dev) {
+    stop(); top();
+    var email = S.channel !== "whatsapp", what = email ? "email address" : "mobile number", other = email ? "mobile number" : "email address";
+    card.innerHTML = partnerBox() + stepsBar(1) +
+      '<div><h2>Enter the 6-digit code</h2><p class="sub">Sent by ' + (email ? "email" : "WhatsApp") + " to <b>" + esc(S.sent_to) + '</b> · <button class="link" id="chg">Change</button></p></div>' +
+      '<form id="f" novalidate style="display:flex;flex-direction:column;gap:14px"><div class="code">' + [0, 1, 2, 3, 4, 5].map(function (i) { return '<input inputmode="numeric" autocomplete="' + (i ? "off" : "one-time-code") + '" maxlength="6" aria-label="Digit ' + (i + 1) + '">'; }).join("") + "</div>" +
+      (dev ? '<p class="note">Test server: your code is <b class="mono">' + esc(dev) + "</b></p>" : "") +
+      '<p class="sub" style="margin:0;font-size:13px">This confirms your ' + what + ". We'll confirm your " + other + " later, before your first withdrawal." + (email ? " Can't see it? Check spam or promotions." : "") + "</p>" +
+      '<p class="err gerr" hidden></p><button class="cta" type="submit">Confirm</button>' +
+      '<p class="sub" style="text-align:center;font-size:12.5px;margin:0" id="again"></p></form>';
+    var f = $("#f"), boxes = $$(".code input", f);
+    boxes.forEach(function (b, i) {
+      b.addEventListener("input", function () { var v = b.value.replace(/\D/g, ""); if (v.length > 1) { v.split("").slice(0, 6).forEach(function (c, j) { if (boxes[j]) boxes[j].value = c; }); (boxes[Math.min(v.length, 6) - 1] || b).focus(); if (v.length >= 6) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event("submit")); return; } b.value = v; if (v && boxes[i + 1]) boxes[i + 1].focus(); if (boxes.every(function (x) { return x.value; })) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event("submit")); });
+      b.addEventListener("keydown", function (e) { if (e.key === "Backspace" && !b.value && boxes[i - 1]) boxes[i - 1].focus(); });
+    });
+    boxes[0].focus();
+    $("#chg").addEventListener("click", function () { S.step = "details"; save(); details(); });
+    var left = 45; function again() { var el = $("#again"); if (!el) return; if (left > 0) { el.textContent = "Didn't get it? Ask again in " + left + "s"; left--; } else { clearInterval(timer); el.innerHTML = '<button class="link" id="rs">Send a new code</button>' + (CFG.channels.whatsapp ? ' · <button class="link" id="sw">Send by ' + (email ? "WhatsApp" : "email") + " instead</button>" : ""); $("#rs").addEventListener("click", function () { resend(S.channel); }); var sw = $("#sw"); if (sw) sw.addEventListener("click", function () { resend(email ? "whatsapp" : "email"); }); } }
+    again(); timer = setInterval(again, 1000);
+    function resend(ch) { api("resend", { token: S.token, channel: ch }).then(function (r) { S.channel = r.channel; S.sent_to = r.sent_to; save(); code(r.dev_code); }, function (e) { var ge = $(".gerr", f); ge.textContent = e.message; ge.hidden = false; }); }
+    var sending = false;
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault(); if (sending) return; var c = boxes.map(function (b) { return b.value; }).join(""); var ge = $(".gerr", f);
+      if (c.length !== 6) { ge.textContent = "Enter all 6 digits."; ge.hidden = false; return; }
+      sending = true; var btn = $(".cta", f); busy(btn, true, "Checking…");
+      api("verify", { token: S.token, code: c }).then(function () { S.step = "account"; save(); track("qs_code_verified", { method: S.channel }); account(); },
+        function (e) { sending = false; busy(btn, false); ge.textContent = e.message; ge.hidden = false; boxes.forEach(function (b) { b.value = ""; }); boxes[0].focus(); if (e.status === 410) { S = {}; save(); setTimeout(details, 1500); } });
+    });
+  }
+
+  /* ---------- step 3: account ---------- */
+  function account() {
+    stop(); top();
+    var T = CFG.types || [];
+    if (!T.length) { card.innerHTML = partnerBox() + '<h2>No account type is available right now</h2><p class="sub">Please contact our team on WhatsApp and we\'ll open your account.</p>'; return; }
+    var t = T.find(function (x) { return x.id === S.type; }) || T[0]; S.type = t.id; if (!S.lev || t.leverages.indexOf(S.lev) < 0) S.lev = t.leverage_default;
+    var levs = t.leverages.length ? t.leverages : [t.leverage_default];
+    card.innerHTML = partnerBox() + stepsBar(2) +
+      '<h2>Pick your account</h2><form id="f" novalidate style="display:flex;flex-direction:column;gap:14px">' +
+      '<div class="pick">' + T.map(function (x, i) { return '<button type="button" class="opt type' + (x.id === t.id ? " on" : "") + '" data-t="' + esc(x.id) + '"><b>' + esc(x.name) + "</b>" + (x.desc ? "<span>" + esc(x.desc) + "</span>" : "") + (i === 0 ? "<small>Popular</small>" : "") + "</button>"; }).join("") + "</div>" +
+      '<div class="lb">Leverage<div class="levs">' + levs.map(function (l) { return '<button type="button" class="lev' + (l === S.lev ? " on" : "") + '" data-l="' + l + '">1:' + l + "</button>"; }).join("") + "</div></div>" +
+      '<label class="lb">Create a password<input class="in" type="password" name="password" autocomplete="new-password" minlength="10"><span class="err"></span><span style="font-weight:500;font-size:12px;color:#5B6782">10+ characters with letters and numbers. For your client area login.</span></label>' +
+      '<p class="err gerr" hidden></p><button class="cta" type="submit">Continue</button></form>';
+    var f = $("#f");
+    $$("[data-t]", f).forEach(function (b) { b.addEventListener("click", function () { S.type = b.dataset.t; save(); account(); }); });
+    $$("[data-l]", f).forEach(function (b) { b.addEventListener("click", function () { S.lev = Number(b.dataset.l); save(); $$("[data-l]", f).forEach(function (x) { x.classList.toggle("on", x === b); }); }); });
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault(); var btn = $(".cta", f); busy(btn, true, "Creating your login…");
+      api("create", { token: S.token, type: S.type, leverage: S.lev, password: $("[name=password]", f).value }).then(function () { S.step = "kyc"; delete S.token; save(); track("qs_account_created", { account_type: S.type }); kyc(); },
+        function (e) { busy(btn, false); fieldErr(f, e); if (/already created|expired/.test(e.message)) { var ge = $(".gerr", f); ge.innerHTML = esc(e.message) + ' <a href="/portal/">Log in</a>'; } });
+    });
+  }
+
+  /* ---------- step 4: ID + selfie ---------- */
+  function shrink(file) {
+    return new Promise(function (ok, bad) {
+      if (file.type === "application/pdf") { if (file.size > 4e6) return bad(new Error("That file is too big. Keep it under 4 MB.")); var r0 = new FileReader(); r0.onload = function () { ok(r0.result); }; r0.onerror = bad; return r0.readAsDataURL(file); }
+      if (!/^image\//.test(file.type)) return bad(new Error("Use a photo (JPG or PNG) or a PDF."));
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () { var m = 1800, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, m / Math.max(w, h)); var c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.85)); };
+      img.onerror = function () { URL.revokeObjectURL(url); bad(new Error("That photo couldn't be read. Try another one.")); };
+      img.src = url;
+    });
+  }
+  function kyc(msg) {
+    stop(); top();
+    S.docs = S.docs || {};
+    var DOCS = [["kyc_id", "ID front", "Photo or upload", "environment"], ["kyc_id_back", "ID back", "If it has one", "environment"], ["kyc_selfie", "Selfie", "Your face, clearly", "user"]];
+    card.innerHTML = partnerBox() + stepsBar(3) +
+      '<div><h2>Quick ID check</h2><p class="sub">Keeps accounts real and your money safe. Our team checks it while you wait.</p></div>' +
+      (msg ? '<p class="note warn">' + esc(msg) + "</p>" : "") +
+      '<div class="docs">' + DOCS.map(function (d) { var ok = S.docs[d[0]]; return '<label class="doc' + (ok ? " ok" : "") + '" data-k="' + d[0] + '"><input type="file" accept="image/*,application/pdf" capture="' + d[3] + '" aria-label="' + d[1] + '"><i>' + (ok ? "✓" : "+") + "</i><span>" + d[1] + "<br><small>" + (ok ? "Added · tap to change" : d[2]) + "</small></span></label>"; }).join("") + "</div>" +
+      '<p class="sub" style="font-size:12.5px;margin:0">Aadhaar, PAN, passport, national ID or driving licence. Make sure all four corners and the text are clear.</p>' +
+      '<p class="err gerr" hidden></p><button class="cta" id="send">Send for check</button>';
+    $$(".doc", card).forEach(function (lab) {
+      $("input", lab).addEventListener("change", function () {
+        var file = this.files && this.files[0]; if (!file) return; var k = lab.dataset.k, ge = $(".gerr", card); ge.hidden = true;
+        lab.classList.add("busy"); $("small", lab).textContent = "Uploading…";
+        shrink(file).then(function (data) { return api("upload", { kind: k, data: data, name: file.name || k }); }).then(function () { S.docs[k] = true; save(); kyc(); },
+          function (e) { lab.classList.remove("busy"); $("small", lab).textContent = "Try again"; ge.textContent = e.message; ge.hidden = false; if (e.status === 401) loggedOut(); });
+      });
+    });
+    $("#send").addEventListener("click", function () {
+      var ge = $(".gerr", card); if (!S.docs.kyc_id || !S.docs.kyc_selfie) { ge.textContent = "Add a photo of your ID (front) and a selfie."; ge.hidden = false; return; }
+      var btn = this; busy(btn, true, "Sending…");
+      api("submit", {}).then(function (st) { S.step = "wait"; S.sent_at = Date.now(); save(); track("qs_kyc_submitted"); wait(st); }, function (e) { busy(btn, false); ge.textContent = e.message; ge.hidden = false; if (e.status === 401) loggedOut(); });
+    });
+  }
+
+  /* ---------- waiting for the team, then the account ---------- */
+  function wait(st) {
+    stop(); top();
+    var total = (st && st.wait_seconds) || CFG.wait_seconds || 60, start = S.sent_at || Date.now(), late = false;
+    function draw() {
+      var left = Math.max(0, total - Math.round((Date.now() - start) / 1000));
+      if (left > 0 && st && st.team_open !== false) {
+        var deg = Math.round((total - left) / total * 360);
+        card.innerHTML = '<div class="center" style="display:flex;flex-direction:column;gap:16px"><div class="ring" style="background:conic-gradient(#D7263D ' + deg + 'deg,#EEF1F6 0)"><div><b>' + left + "</b><span>seconds</span></div></div>" +
+          '<div><h2>Checking your ID</h2><p class="sub">A person on our team is looking at it now.<br>Most checks finish in under a minute.</p></div>' +
+          '<div class="list" style="text-align:left"><div><span class="ok">✓</span> Code confirmed</div><div><span class="ok">✓</span> ID and selfie received</div><div><span style="color:#8A5200;font-weight:800">•</span> Team review in progress</div></div></div>';
+      } else if (!late) {
+        late = true; clearInterval(timer);
+        var closed = st && st.team_open === false;
+        card.innerHTML = '<div class="center" style="display:flex;flex-direction:column;gap:14px;align-items:center"><div style="width:60px;height:60px;border-radius:30px;background:#FFF1D6;color:#8A5200;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800">i</div>' +
+          "<h2>" + (closed ? "Our team is offline right now" : "It's taking a little longer") + "</h2>" +
+          '<p class="sub">You don\'t need to wait here. Your account opens by itself once your ID is approved, and we email you the login.<br><b style="color:#14213D">' + (closed ? "We check IDs Monday to Friday, 10:00–19:00 IST." : "Usually within 15 minutes, Monday to Friday 10:00–19:00 IST.") + "</b></p>" +
+          '<a class="ghost" href="/portal/">Go to my client area</a></div>';
+      }
+    }
+    draw(); timer = setInterval(draw, 1000);
+    poll = setInterval(check, 3000); check();
+    function check() {
+      api("status").then(function (s) {
+        st = s;
+        if (s.kyc === "rejected" || s.kyc === "resubmit") { S.docs = {}; S.step = "kyc"; save(); return kyc("We need new photos: " + (s.reason || "please try again") + "."); }
+        if (s.account && s.account.status === "open" && s.account.login) { S.step = "done"; save(); track("qs_account_opened", { account_type: s.account.type_name }); return done(s); }
+        if (s.kyc === "approved" && !late) { clearInterval(timer); card.innerHTML = '<div class="center" style="display:flex;flex-direction:column;gap:14px"><div class="ring" style="background:#127A4B"><div><b style="font-family:Inter">✓</b><span>approved</span></div></div><h2>ID approved. Opening your account…</h2><p class="sub">This takes a few seconds.</p></div>'; }
+      }, function (e) { if (e.status === 401) loggedOut(); });
+    }
+  }
+  function done(s) {
+    stop(); top();
+    var a = s.account, b = s.bonus, P = CFG.platform_links || {}, other = s.channel === "whatsapp" ? "email" : "mobile number";
+    card.innerHTML = '<div style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:44px;border-radius:22px;background:#E3F6EC;color:#127A4B;display:flex;align-items:center;justify-content:center;flex:none;font-size:22px;font-weight:800">✓</span><div><h2>You\'re in, ' + esc(s.first_name) + '. Your account is ready.</h2><p class="sub" style="margin-top:3px">The login is also in your email.</p></div></div>' +
+      '<div class="acc"><div><small>MT5 LOGIN</small><b class="mono">' + esc(a.login) + '</b></div><div><small>' + (b ? "BONUS" : "LEVERAGE") + "</small><b>" + (b ? "$" + esc(b.amount) + ' <span style="font-size:12px;color:' + (b.status === "credited" ? "#5BD19A" : "#F5B041") + '">' + (b.status === "credited" ? "ADDED" : "ADDING") + "</span>" : "1:" + esc(a.leverage)) + "</b></div>" +
+      '<div><small>SERVER</small><span class="mono" style="font-size:14px">' + esc(a.server || "AbselMarkets-Server") + '</span></div><div><small>ACCOUNT</small><span style="font-size:14px">' + esc(a.type_name) + " · 1:" + esc(a.leverage) + "</span></div>" +
+      '<div style="grid-column:1/-1"><small>MT5 PASSWORD</small><span id="pw">' + (a.password_ready ? '<button class="ghost" id="showPw" style="min-height:36px;background:transparent;color:#fff;border-color:rgba(255,255,255,.4)">Show my password (once)</button>' : '<span style="font-size:14px">Sent to your email</span>') + "</span></div></div>" +
+      '<div class="dl">' + [["Web trader", P.web], ["Android app", P.android], ["iPhone app", P.ios]].filter(function (x) { return x[1]; }).map(function (x) { return '<a class="ghost" href="' + esc(x[1]) + '" target="_blank" rel="noopener">' + x[0] + "</a>"; }).join("") + "</div>" +
+      '<a class="cta" href="/portal/" style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:#1D3558">Go to my client area</a>' +
+      '<div class="note"><b style="color:#14213D">Still to do, when you\'re ready:</b> confirm your ' + other + " in the client area (needed before your first withdrawal).</div>";
+    var sp = $("#showPw"); if (sp) sp.addEventListener("click", function () { api("password", {}).then(function (r) { $("#pw").innerHTML = '<b class="mono" style="font-size:18px">' + esc(r.password) + '</b> <span style="font-size:12px;color:#93A1BD">Save it now: it is shown only once.</span>'; }, function (e) { $("#pw").textContent = e.message; }); });
+  }
+  function loggedOut() { stop(); card.innerHTML = '<h2>Please log in to continue</h2><p class="sub">Your session ended. Log in to your client area to finish your ID check and see your account.</p><a class="cta" href="/portal/" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Log in</a>'; }
+
+  /* ---------- start ---------- */
+  api("config" + (ib ? "?ib=" + encodeURIComponent(ib) : "")).then(function (c) {
+    CFG = c; loadTracking(c.tracking); side();
+    if (!c.enabled) { card.innerHTML = '<h2>Sign-up is paused right now</h2><p class="sub">You can still open an account in the client area.</p><a class="cta" href="/portal/#register" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Open an account</a>'; return; }
+    if (S.step === "code" && S.token) return code();
+    if (S.step === "account" && S.token) return account();
+    if (S.step === "kyc" || S.step === "wait" || S.step === "done") return api("status").then(function (st) { if (st.account && st.account.status === "open" && st.account.login) return done(st); if (st.kyc === "pending" && st.kyc_sent_at) { S.sent_at = S.sent_at || Date.parse(st.kyc_sent_at); return wait(st); } if (st.kyc === "approved") return wait(st); kyc(); }, function () { S = {}; save(); details(); });
+    details();
+  }, function (e) { card.innerHTML = '<h2>Something went wrong</h2><p class="sub">' + esc(e.message) + '</p><button class="cta" onclick="location.reload()">Try again</button>'; });
+})();
+</script>
+</body>
+</html>

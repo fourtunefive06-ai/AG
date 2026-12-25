@@ -247,6 +247,7 @@ function serveStatic(req, res, pathname) {
   if (rel.startsWith("/crm/")) return send(res, 404, "Not found"); // hide the default path when CRM_PATH is customised
   if (rel === "/portal") return send(res, 301, "", { Location: "/portal/" });
   if (rel === "/partners" || rel === "/partners/") return send(res, 301, "", { Location: "/#partners" });
+  if (rel === "/start" || rel === "/start/") return serveFile(req, res, path.join(PUBLIC, "start.html"), { "Cache-Control": "no-cache" });
   if (rel.startsWith("/portal/")) {
     const file = path.normalize(path.join(PUBLIC, rel.endsWith("/") ? rel + "index.html" : rel));
     if (!file.startsWith(path.join(PUBLIC, "portal") + path.sep)) return send(res, 403, "Forbidden");
@@ -322,6 +323,9 @@ const RPC = {
 };
 // Actions that call out to other systems (async, outside the database transaction)
 const ASYNC_RPC = {
+  // KYC decision; a Quick Start customer's account then opens in MT5 with the joining bonus (in the background)
+  async decideKyc(u, id, d, why) { const r = store.transaction(() => crm.decideKyc(u, id, d, why)); if (d === "approved") qsOpenAfterKyc(u, id).catch(e => console.error("Quick Start:", e.message)); return r; },
+  qsSettings: u => crm.qsSettingsView(u), saveQsSettings: (u, d) => store.transaction(() => crm.saveQsSettings(u, d)),
   // Staff: send the client a new email-verification link (admin, operations, sales managers; agents for their own clients)
   async resendVerifyEmail(u, clientId) {
     const r = store.transaction(() => crm.staffResendVerify(u, clientId));
@@ -890,14 +894,73 @@ function startTimers() {
 
 /* ------------------------------------------------- partner (IB) referral links */
 const clickLimit = limiter(30, 15 * 60e3), siteAccLimit = limiter(120, 15 * 60e3);
-function referral(req, res, p, url) {
+function referral(req, res, p, url, target) {
   const parts = p.split("/").filter(Boolean), code = clean(parts[1], 12).toUpperCase().replace(/[^A-Z0-9]/g, ""), campaign = clean(decodeURIComponent(parts[2] || ""), 60);
   const ip = clientIp(req), join = url.searchParams.get("join") === "partner";
   let r = { ok: false };
   if (code && clickLimit(ip)) { try { r = store.transaction(() => crm.ibClick(code, campaign, crypto.createHmac("sha256", SESSION_SECRET).update("ib:" + ip).digest("hex").slice(0, 32))); } catch (e) { console.error("IB click:", e.message); } }
   const q = new URLSearchParams(r.ok ? { ib: r.code, utm_source: "ib", utm_medium: "partner", utm_campaign: r.code + (r.campaign ? "-" + r.campaign : "") } : {});
   if (r.ok && join) q.set("join", "partner");
+  if (!join) target = target || "/start"; // partner links open the Quick Start page; recruit links (join=partner) still open the website
+  if (target) { ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"].forEach(k => { const v = url.searchParams.get(k); if (v && r.ok) q.set(k, clean(v, 120)); }); return send(res, 302, "", { Location: target + (q.toString() ? "?" + q : ""), "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }); }
   return send(res, 302, "", { Location: "/" + (q.toString() ? "?" + q : "") + (join ? "#partners" : ""), "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+}
+
+
+/* ------------------------------------------------- Quick Start page (abselglobal.com/start) */
+// One page: details → code (email, or WhatsApp once approved) → account → ID + selfie → the team approves while the customer waits.
+const qsLimit = limiter(10, 15 * 60e3), qsCodeLimit = limiter(20, 60 * 60e3);
+async function qsSendCode(r) {
+  if (r.channel === "whatsapp") { await channels.sendWhatsAppOtp({ dial_code: r.dial_code, phone: r.phone, code: r.code, template: r.wa.template, lang: r.wa.lang, copy_button: r.wa.copy_button }); return null; }
+  const mail = crm.systemEmail("tpl_sys_qs_code", { first_name: r.first_name, code: r.code, company: brand() });
+  try { await sendBranded(r.email, mail); return null; }
+  catch (e) { if (!IS_PROD) { console.log(`  [dev] Quick Start code for ${r.email}: ${r.code}`); return r.code; } throw e; }
+}
+async function qsKycAlert(st) {
+  const a = st && st.alert; if (!a || !a.emails.length) return;
+  const mail = crm.systemEmail("tpl_sys_qs_kyc", { full_name: a.name, country: a.country, account_type: a.account, login_url: siteUrl() + CRM_PATH + "/#/kyc" });
+  for (const to of a.emails) { try { await sendBranded(to, mail); } catch (e) { console.error("Quick Start KYC alert:", e.message); } }
+}
+// After a Quick Start customer's ID is approved: open the chosen account in MT5 and approve the joining bonus (same person)
+async function qsOpenAfterKyc(u, clientId) {
+  const q = store.transaction(() => crm.qsAfterKyc(u, clientId)); if (!q || !q.open_now) return;
+  try {
+    const r = store.transaction(() => crm.mt5AccountCreate(u, q.account_id, { confirm_duplicate: true }));
+    await mt5Run(r.op, r.account, "account", u);
+    const ids = store.transaction(() => crm.qsBonusIds(u, clientId));
+    if (ids.length) { const b = store.transaction(() => crm.approveBonusClaims(u, ids)); for (const op of b.ops) { try { await mt5Run(op, null, "money", u); } catch (e) { console.error("Quick Start bonus:", e.message); } } }
+  } catch (e) { console.error("Quick Start account:", e.message); }
+}
+async function quickStart(req, res, p, url) {
+  if (p === "config" && req.method === "GET") return send(res, 200, { ok: true, result: crm.qsConfig(url.searchParams.get("ib") || "") });
+  if (p === "status" && req.method === "GET") { const c0 = sessionClient(req); if (!c0) return send(res, 401, { ok: false, error: "Please log in." }); try { return send(res, 200, { ok: true, result: crm.qsStatus(c0) }); } catch (e) { return portalErr(res, e); } }
+  if (req.method !== "POST" || req.headers["x-requested-with"] !== "absel-qs") return send(res, 403, { ok: false, error: "Forbidden" }); // CSRF guard
+  const ip = clientIp(req), meta = { ip, ua: clean(req.headers["user-agent"], 200) };
+  try {
+    if (p === "start" || p === "resend") {
+      if (!qsCodeLimit(ip)) return send(res, 429, { ok: false, error: "Too many codes from this network. Try again later." });
+      const b = await readJson(req, 20480);
+      if (b.website) return send(res, 200, { ok: true, result: { token: "x", channel: "email", sent_to: "" } }); // honeypot
+      const r = store.transaction(() => p === "start" ? crm.qsStart(b, meta) : crm.qsResend(b.token, b.channel)); drainQueue();
+      let dev = null;
+      try { dev = await qsSendCode(r); }
+      catch (e) { store.transaction(() => crm.qsCodeFailed(r.token)); console.error("Quick Start code not sent:", e.message); return send(res, 422, { ok: false, error: r.channel === "whatsapp" ? "We couldn't send the WhatsApp code. Choose email instead." : "We couldn't send the email right now. Check the address or try again in a minute.", token: r.token }); }
+      return send(res, 200, { ok: true, result: { token: r.token, channel: r.channel, sent_to: r.sent_to, dev_code: dev || undefined } });
+    }
+    if (p === "verify") { if (!qsLimit(ip)) return send(res, 429, { ok: false, error: "Too many attempts. Try again later." }); const b = await readJson(req, 4096); return send(res, 200, { ok: true, result: store.transaction(() => crm.qsVerify(b.token, b.code)) }); }
+    if (p === "create") {
+      if (!regLimit(ip)) return send(res, 429, { ok: false, error: "Too many sign-ups from this network. Try again later." });
+      const b = await readJson(req, 8192), r = store.transaction(() => crm.qsCreate(b.token, b, meta)); drainQueue();
+      return send(res, 200, { ok: true, result: { client: { first_name: r.client.first_name } } }, { "Set-Cookie": clientCookie(makeClientToken(r.client.id, 0), PORTAL_HOURS * 3600) });
+    }
+    const c = sessionClient(req);
+    if (!c) return send(res, 401, { ok: false, error: "Please log in." });
+    if (p === "upload") { const b = await readJson(req, 9 * 1024 * 1024); if (!["kyc_id", "kyc_id_back", "kyc_selfie"].includes(b.kind)) return send(res, 422, { ok: false, error: "Unknown photo." }); const r = store.transaction(() => crm.portalUploadKyc(c, b)); drainQueue(); return send(res, 200, { ok: true, result: { id: r.id, kind: r.kind } }); }
+    if (p === "submit") { const r = store.transaction(() => crm.qsSubmitKyc(c)); drainQueue(); qsKycAlert(r); delete r.alert; return send(res, 200, { ok: true, result: r }); }
+    if (p === "status") return send(res, 200, { ok: true, result: crm.qsStatus(c) });
+    if (p === "password") { const st = crm.qsStatus(c); if (!st.account || !st.account.password_ready) return send(res, 422, { ok: false, error: "The password was already shown. It's also in your email." }); return send(res, 200, { ok: true, result: store.transaction(() => crm.portalRevealPassword(c, st.account.id)) }); }
+    return send(res, 404, { ok: false, error: "Not found" });
+  } catch (e) { return portalErr(res, e); }
 }
 
 /* ---------------------------------------------------------------- routes */
@@ -1069,6 +1132,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/webhooks/payments/cyrafa" && m === "POST") return await cyrafaWebhook(req, res);
     if (p === "/unsubscribe" && (m === "GET" || m === "POST")) return await unsubscribe(req, res, url);
     if (p === "/api/cron/ib-commission" && (m === "GET" || m === "POST")) return await cronIb(req, res, url);
+    if (p.startsWith("/api/portal/qs/")) return await quickStart(req, res, p.slice(15), url); // under /api/portal so the client-area cookie comes with it
     if (p === "/api/site/accounts" && m === "GET") { let r = { ib: false, types: [] }; if (siteAccLimit(clientIp(req))) { try { r = crm.siteAccountTypes(url.searchParams.get("ib") || ""); } catch (e) { console.error("site accounts:", e.message); } } return send(res, 200, r, { "Cache-Control": "no-store" }); }
     if (p === "/site-config.js" && (m === "GET" || m === "HEAD")) { const js = "window.ABSEL_SITE=" + JSON.stringify(crm.siteConfig()).replace(/</g, "\\u003c") + ";"; res.writeHead(200, { ...SEC, "Content-Type": MIME[".js"], "Cache-Control": "no-cache" }); return res.end(m === "HEAD" ? undefined : js); }
     if (p === "/api/crm/login" && m === "POST") return await login(req, res);
@@ -1078,6 +1142,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/api/portal/") && m === "POST") return await portal(req, res, p.slice(12));
     if (p.startsWith("/api/")) return send(res, 404, { ok: false, error: "Not found" });
     if (/^\/r\/[A-Za-z0-9]{4,12}(\/[^/]{0,60})?\/?$/.test(p) && m === "GET") return referral(req, res, p, url);
+    if (/^\/join\/[A-Za-z0-9]{4,12}(\/[^/]{0,60})?\/?$/.test(p) && m === "GET") return referral(req, res, p, url, "/start"); // partner link to the Quick Start page
     if (m !== "GET" && m !== "HEAD") return send(res, 405, "Method not allowed");
     return serveStatic(req, res, p);
   } catch (e) {
