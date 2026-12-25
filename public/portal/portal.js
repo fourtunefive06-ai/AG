@@ -150,11 +150,7 @@
   }
 
   /* ------------------------------------------------------------- auth pages */
-  const COUNTRIES = [["Kenya", "+254"], ["Nigeria", "+234"], ["Ghana", "+233"], ["South Africa", "+27"], ["Tanzania", "+255"], ["Uganda", "+256"], ["Rwanda", "+250"], ["Zambia", "+260"], ["Zimbabwe", "+263"], ["Botswana", "+267"], ["Cameroon", "+237"], ["Senegal", "+221"], ["Ivory Coast", "+225"], ["Ethiopia", "+251"], ["Egypt", "+20"], ["Morocco", "+212"], ["Tunisia", "+216"], ["Algeria", "+213"],
-    ["Saudi Arabia", "+966"], ["Oman", "+968"], ["Qatar", "+974"], ["Kuwait", "+965"], ["Bahrain", "+973"], ["Jordan", "+962"], ["Lebanon", "+961"], ["Iraq", "+964"], ["India", "+91"], ["Pakistan", "+92"], ["Bangladesh", "+880"], ["Sri Lanka", "+94"], ["Nepal", "+977"], ["Maldives", "+960"],
-    ["Malaysia", "+60"], ["Indonesia", "+62"], ["Thailand", "+66"], ["Vietnam", "+84"], ["Philippines", "+63"], ["Hong Kong", "+852"], ["China", "+86"], ["Japan", "+81"], ["South Korea", "+82"], ["Kazakhstan", "+7"], ["Uzbekistan", "+998"], ["Turkey", "+90"], ["Cyprus", "+357"], ["Greece", "+30"],
-    ["United Kingdom", "+44"], ["Germany", "+49"], ["France", "+33"], ["Italy", "+39"], ["Spain", "+34"], ["Portugal", "+351"], ["Netherlands", "+31"], ["Switzerland", "+41"], ["Poland", "+48"], ["Romania", "+40"], ["Ukraine", "+380"], ["Mauritius", "+230"], ["Seychelles", "+248"],
-    ["Brazil", "+55"], ["Argentina", "+54"], ["Chile", "+56"], ["Colombia", "+57"], ["Mexico", "+52"], ["Australia", "+61"]].sort((a, b) => a[0].localeCompare(b[0]));
+  const COUNTRIES = ((window.ABSEL_COUNTRIES || {}).list || []).slice().sort((a, b) => a[0].localeCompare(b[0])); // every country (restricted ones are reviewed in the back office)
   function authLayout(inner) {
     root.innerHTML = `<div class="auth">
       <aside class="auth-side"><img src="/assets/absel-global-logo-white.png" alt="Absel Global" width="123" height="52">

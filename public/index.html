@@ -381,6 +381,7 @@ window.ABSEL_CONFIG = {
 <!-- The links, WhatsApp number and support email from Settings → Website settings. If this can't load, the values in the page stay. -->
 <script src="/site-config.js"></script>
 <script src="/site-fields.js?v=1"></script>
+<script src="/countries.js?v=1"></script>
 
 <div class="riskbar"><div class="wrap"><b>Risk warning:</b> CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage. You may lose more than your initial deposit.</div></div>
 
@@ -758,9 +759,8 @@ window.ABSEL_CONFIG = {
   $$('[data-site="whatsapp"]').forEach(function(el){if(CFG.whatsapp&&el.textContent.replace(/\D/g,"")!==CFG.whatsapp)el.textContent="+"+CFG.whatsapp});
 
   /* ---------- Countries ---------- */
-  var RESTRICTED=["United Arab Emirates","United States","Canada","Singapore","Cuba","Eritrea","Myanmar","Iran","North Korea","Kyrgyzstan","Syria","Liberia","Yemen","Somalia","Jamaica","Albania","Barbados","Cambodia","Panama"];
-  var COUNTRIES=[["Algeria","+213"],["Argentina","+54"],["Australia","+61"],["Austria","+43"],["Azerbaijan","+994"],["Bahrain","+973"],["Bangladesh","+880"],["Belgium","+32"],["Botswana","+267"],["Brazil","+55"],["Bulgaria","+359"],["Cameroon","+237"],["Chile","+56"],["China","+86"],["Colombia","+57"],["Croatia","+385"],["Cyprus","+357"],["Czech Republic","+420"],["Denmark","+45"],["Egypt","+20"],["Estonia","+372"],["Ethiopia","+251"],["Finland","+358"],["France","+33"],["Georgia","+995"],["Germany","+49"],["Ghana","+233"],["Greece","+30"],["Hong Kong","+852"],["Hungary","+36"],["India","+91"],["Indonesia","+62"],["Iraq","+964"],["Ireland","+353"],["Italy","+39"],["Ivory Coast","+225"],["Japan","+81"],["Jordan","+962"],["Kazakhstan","+7"],["Kenya","+254"],["Kuwait","+965"],["Latvia","+371"],["Lebanon","+961"],["Lithuania","+370"],["Malaysia","+60"],["Maldives","+960"],["Malta","+356"],["Mauritius","+230"],["Mexico","+52"],["Mongolia","+976"],["Morocco","+212"],["Mozambique","+258"],["Namibia","+264"],["Nepal","+977"],["Netherlands","+31"],["New Zealand","+64"],["Nigeria","+234"],["Norway","+47"],["Oman","+968"],["Pakistan","+92"],["Peru","+51"],["Philippines","+63"],["Poland","+48"],["Portugal","+351"],["Qatar","+974"],["Romania","+40"],["Rwanda","+250"],["Saudi Arabia","+966"],["Senegal","+221"],["Serbia","+381"],["Seychelles","+248"],["Slovakia","+421"],["Slovenia","+386"],["South Africa","+27"],["South Korea","+82"],["Spain","+34"],["Sri Lanka","+94"],["Sweden","+46"],["Switzerland","+41"],["Taiwan","+886"],["Tanzania","+255"],["Thailand","+66"],["Tunisia","+216"],["Turkey","+90"],["Uganda","+256"],["Ukraine","+380"],["United Kingdom","+44"],["Uzbekistan","+998"],["Vietnam","+84"],["Zambia","+260"],["Zimbabwe","+263"],
-    ["United Arab Emirates","+971"],["United States","+1"],["Canada","+1"],["Singapore","+65"],["Cuba","+53"],["Eritrea","+291"],["Myanmar","+95"],["Iran","+98"],["North Korea","+850"],["Kyrgyzstan","+996"],["Syria","+963"],["Liberia","+231"],["Yemen","+967"],["Somalia","+252"],["Jamaica","+1"],["Albania","+355"],["Barbados","+1"],["Cambodia","+855"],["Panama","+507"]];
+  // every country; people from restricted countries can register and the back office highlights them
+  var COUNTRIES=((window.ABSEL_COUNTRIES||{}).list||[]).slice();
   COUNTRIES.sort(function(a,b){return a[0].localeCompare(b[0])});
 
   /* ---------- UTM attribution ---------- */
@@ -786,7 +786,7 @@ window.ABSEL_CONFIG = {
     function setErr(input,msg){var fl=input.closest(".field");fl.classList.toggle("invalid",!!msg);$(".err",fl).textContent=msg||""}
     sel.addEventListener("change",function(){
       var op=sel.options[sel.selectedIndex];if(op&&op.dataset.dial)dial.value=op.dataset.dial;
-      var blocked=RESTRICTED.indexOf(sel.value)>-1;rmsg.hidden=!blocked;$(".rname",rmsg).textContent=sel.value;btn.disabled=blocked;setErr(sel,"");
+      setErr(sel,"");
     });
     ["fname","lname","email","phone","city"].forEach(function(id){g(id).addEventListener("input",function(){setErr(this,"")})});
     g("consent").addEventListener("change",function(){this.parentElement.classList.remove("invalid")});
@@ -804,7 +804,7 @@ window.ABSEL_CONFIG = {
     }
     f.addEventListener("submit",function(e){
       e.preventDefault();var serr=$(".send-err",f);serr.hidden=true;
-      if(RESTRICTED.indexOf(sel.value)>-1||!validate())return;
+      if(!validate())return;
       var lead={firstName:g("fname").value.trim(),lastName:g("lname").value.trim(),email:g("email").value.trim(),country:sel.value,city:g("city").value.trim(),dialCode:dial.value.trim(),phone:g("phone").value.trim(),interest:g("interest").value,experience:g("exp").value,consent:true,form:prefix==="pop"?"popup":"hero",page:location.href,utm:utm,website:$(".hp",f).value};
       btn.disabled=true;btn.textContent="Sending…";
       function finish(ref){

@@ -7,6 +7,9 @@
   /* ------------------------------------------------------------ helpers */
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const $ = (s, r) => (r || document).querySelector(s);
+  // restricted countries (Absel Global doesn't accept them): they can register, so the team sees them highlighted and rejects them
+  C.isRestricted = name => !!name && ((C.state.meta && C.state.meta.restricted_countries) || []).includes(String(name).trim());
+  C.ctry = name => esc(name || "") + (C.isRestricted(name) ? ' <span class="c-tag bad" title="Absel Global does not accept clients from this country. Reject.">RESTRICTED</span>' : "");
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const num = n => (n == null || isNaN(n) ? "–" : Number(n).toLocaleString());
   const money = n => (n == null ? "–" : "$" + Math.round(Number(n) || 0).toLocaleString());

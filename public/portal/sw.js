@@ -1,8 +1,8 @@
 /* Absel Global client area service worker.
    The app shell is cached so the app opens instantly and works offline; account and money data
    (/api/) always go to the network and are never cached. */
-const CACHE = "ag-portal-v3";
-const SHELL = ["/portal/", "/portal/portal.js", "/portal/manifest.webmanifest", "/assets/absel-global-logo-white.png", "/assets/app-192.png", "/assets/app-512.png", "/assets/favicon-64.png"];
+const CACHE = "ag-portal-v4";
+const SHELL = ["/portal/", "/portal/portal.js", "/countries.js?v=1", "/portal/manifest.webmanifest", "/assets/absel-global-logo-white.png", "/assets/app-192.png", "/assets/app-512.png", "/assets/favicon-64.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

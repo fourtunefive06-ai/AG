@@ -48,7 +48,7 @@ const SESSION_HOURS = Number(process.env.SESSION_HOURS || 12);
 const IS_PROD = process.env.NODE_ENV === "production";
 const TRUST_PROXY = Number(process.env.TRUST_PROXY || 0) > 0;
 const CRM_PATH = "/" + (process.env.CRM_PATH || "crm").replace(/^\/+|\/+$/g, "");
-const RESTRICTED = new Set(["United Arab Emirates", "United States", "Canada", "Singapore", "Cuba", "Eritrea", "Myanmar", "Iran", "North Korea", "Kyrgyzstan", "Syria", "Liberia", "Yemen", "Somalia", "Jamaica", "Albania", "Barbados", "Cambodia", "Panama"]);
+const RESTRICTED = new Set(require("./public/countries.js").restricted); // website and sign-up accept them; the back office highlights them for rejection
 
 if (SESSION_SECRET.length < 32) { console.error("✖ Set SESSION_SECRET in .env (at least 32 random characters)."); process.exit(1); }
 
@@ -618,7 +618,6 @@ async function portal(req, res, p) {
       if (!regLimit(ip)) return send(res, 429, { ok: false, error: "Too many sign-ups from this network. Try again later." });
       const b = await readJson(req, 20480);
       if (b.website) return send(res, 200, { ok: true }); // honeypot
-      if (RESTRICTED.has(clean(b.country, 80))) return send(res, 422, { ok: false, error: RESTRICTED_MSG + ".", fields: { country: RESTRICTED_MSG } });
       const r = store.transaction(() => crm.portalRegister(b, meta)); drainQueue();
       const dev = await sendClientLink("verify", r.client.email, r.client.first_name, r.verify_token);
       return send(res, 201, { ok: true, dev_link: dev || undefined }, { "Set-Cookie": clientCookie(makeClientToken(r.client.id, 0), PORTAL_HOURS * 3600) });
@@ -907,7 +906,6 @@ async function publicLead(req, res) {
   const b = await readJson(req, 20480);
   if (b.website) return send(res, 201, { ok: true, reference: "AG-" + crypto.randomBytes(3).toString("hex").toUpperCase() }); // honeypot
   if (b.consent !== true) return send(res, 422, { ok: false, errors: { consent: "Consent is required" } });
-  if (RESTRICTED.has(clean(b.country, 80))) return send(res, 422, { ok: false, errors: { country: "Absel Global does not accept clients from this country" } });
   delete b.sample; delete b.reference; delete b.tags;
   try {
     const l = store.transaction(() => crm.createLead(crm.SYSTEM, Object.assign({}, b, { ip: clientIp(req), user_agent: req.headers["user-agent"] }), { source: "web" }));
