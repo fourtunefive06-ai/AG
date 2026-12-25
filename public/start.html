@@ -260,6 +260,12 @@ h2{margin:0;font-size:23px}.sub{margin:5px 0 0;color:#5B6782;font-size:14.5px;li
       img.src = url;
     });
   }
+  // which ID documents to suggest, by country of residence (any valid government photo ID is accepted)
+  var DOC_HINT = { "India": "Aadhaar card, PAN card, passport, driving licence or voter ID.", "Pakistan": "CNIC, passport or driving licence.", "Bangladesh": "National ID (NID), passport or driving licence.", "Sri Lanka": "National identity card (NIC), passport or driving licence.", "Nepal": "Citizenship certificate, passport or driving licence.",
+    "Nigeria": "NIN slip or card, international passport, driver's licence or voter's card.", "Kenya": "National ID card, passport or driving licence.", "Ghana": "Ghana Card, passport or driver's licence.", "South Africa": "Smart ID card, green ID book, passport or driving licence.", "Uganda": "National ID card, passport or driving permit.", "Tanzania": "NIDA ID, passport or driving licence.",
+    "Malaysia": "MyKad, passport or driving licence.", "Indonesia": "KTP, passport or driving licence (SIM).", "Philippines": "PhilSys ID, UMID, passport or driver's licence.", "Vietnam": "Citizen ID card (CCCD), passport or driving licence.", "Thailand": "Thai ID card, passport or driving licence.",
+    "Saudi Arabia": "National ID or Iqama, passport or driving licence.", "Oman": "Resident or national ID card, passport or driving licence.", "Qatar": "QID, passport or driving licence.", "Kuwait": "Civil ID, passport or driving licence.", "Bahrain": "CPR card, passport or driving licence.", "Egypt": "National ID card, passport or driving licence.", "Turkey": "T.C. Kimlik Kartı, passport or driving licence." };
+  function docHint(country) { return DOC_HINT[country] || "Passport, national ID card or driving licence."; }
   function kyc(msg) {
     stop(); top();
     S.docs = S.docs || {};
@@ -268,7 +274,7 @@ h2{margin:0;font-size:23px}.sub{margin:5px 0 0;color:#5B6782;font-size:14.5px;li
       '<div><h2>Quick ID check</h2><p class="sub">Keeps accounts real and your money safe. Our team checks it while you wait.</p></div>' +
       (msg ? '<p class="note warn">' + esc(msg) + "</p>" : "") +
       '<div class="docs">' + DOCS.map(function (d) { var ok = S.docs[d[0]]; return '<label class="doc' + (ok ? " ok" : "") + '" data-k="' + d[0] + '"><input type="file" accept="image/*,application/pdf" capture="' + d[3] + '" aria-label="' + d[1] + '"><i>' + (ok ? "✓" : "+") + "</i><span>" + d[1] + "<br><small>" + (ok ? "Added · tap to change" : d[2]) + "</small></span></label>"; }).join("") + "</div>" +
-      '<p class="sub" style="font-size:12.5px;margin:0">Aadhaar, PAN, passport, national ID or driving licence. Make sure all four corners and the text are clear.</p>' +
+      '<p class="sub" style="font-size:12.5px;margin:0">' + esc(docHint((S.d || {}).country)) + ' Make sure all four corners and the text are clear.</p>' +
       '<p class="err gerr" hidden></p><button class="cta" id="send">Send for check</button>';
     $$(".doc", card).forEach(function (lab) {
       $("input", lab).addEventListener("change", function () {
