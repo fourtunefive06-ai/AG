@@ -34,7 +34,8 @@ function aiKey(provider) { const e = (process.env[AI_ENV[provider]] || "").trim(
 // WhatsApp through Interakt: the API key is saved by an admin (encrypted, own record) or set as INTERAKT_API_KEY
 const waKeyRec = () => store.get("mt5_state", "wa_keys") || { id: "wa_keys" };
 const waKey = () => { const e = (process.env.INTERAKT_API_KEY || "").trim(); if (e) return { key: e, from: "env" }; const k = aiKeyDec(waKeyRec().interakt); return k ? { key: k, from: "settings" } : { key: "", from: "" }; };
-function aiOpts() { const p = crm.chatAiProvider(); return Object.assign(p, { key: aiKey(p.provider).key }); }
+function aiOpts() { const p = crm.chatAiProvider(), other = p.provider === "claude" ? "gemini" : "claude", ok = aiKey(other).key; // the other provider (if it has a key) answers when the chosen one is busy
+  return Object.assign(p, { key: aiKey(p.provider).key, fallback: ok ? { provider: other, model: ai.DEFAULT_MODEL[other], key: ok } : null }); }
 const aiInfo = () => Object.fromEntries(Object.keys(AI_ENV).map(p => { const k = aiKey(p); return [p, { set: !!k.key, from: k.from, last4: k.key ? k.key.slice(-4) : "", env_name: AI_ENV[p] }]; }));
 const { runSync: mt5RunSync } = require("./lib/mt5-sync.js");
 const { renderEmail, configOf } = require("./lib/email-layout.js");
