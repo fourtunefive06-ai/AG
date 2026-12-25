@@ -399,7 +399,7 @@ window.ABSEL_CONFIG = {
     </nav>
     <div class="head-actions">
       <a class="login" data-cfg-href="loginUrl" href="/portal/">Log in</a>
-      <button class="btn btn-cta" data-open-lead>Open account</button>
+      <button class="btn btn-cta" data-register>Open account</button>
     </div>
   </div>
 </header>
@@ -414,7 +414,7 @@ window.ABSEL_CONFIG = {
       <h1>Trade global markets with <span>tighter spreads</span> and a regulated broker.</h1>
       <p class="lede">Forex, gold, indices, oil and crypto CFDs on MetaTrader 5. Raw ECN pricing from 0.2 pips, segregated client funds and a personal account manager from your first call.</p>
       <div class="hero-ctas">
-        <button class="btn btn-cta" data-open-lead>
+        <button class="btn btn-cta" data-register>
           Open live account
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </button>
@@ -479,26 +479,26 @@ window.ABSEL_CONFIG = {
         <span class="kind">Commission-free</span><h3>STP</h3>
         <div class="price"><b>0.9</b><span>Spreads from (pips)</span></div>
         <ul><li><span>Commission</span><span>$0</span></li><li><span>Leverage</span><span>1:500</span></li><li><span>Min lot</span><span>0.01</span></li><li><span>Sub-accounts</span><span>Yes</span></li></ul>
-        <button class="btn btn-line" data-open-lead data-interest="STP account">Open STP account</button>
+        <button class="btn btn-line" data-register data-acc="stp">Open STP account</button>
       </article>
       <article class="plan feat">
         <span class="flag">FOR ACTIVE TRADERS</span>
         <span class="kind">Raw spreads</span><h3>ECN</h3>
         <div class="price"><b>0.2</b><span>Spreads from (pips)</span></div>
         <ul><li><span>Commission</span><span>From $7/lot</span></li><li><span>Leverage</span><span>1:500</span></li><li><span>Min lot</span><span>0.01</span></li><li><span>Sub-accounts</span><span>Yes</span></li></ul>
-        <button class="btn btn-cta" data-open-lead data-interest="ECN account">Open ECN account</button>
+        <button class="btn btn-cta" data-register data-acc="ecn">Open ECN account</button>
       </article>
       <article class="plan">
         <span class="kind">Sharia-compliant</span><h3>Islamic</h3>
         <div class="price"><b>$0</b><span>Overnight swap</span></div>
         <p class="desc">Swap-free trading on the same instruments, pricing and platform. No overnight interest charged or paid.</p>
-        <button class="btn btn-line" style="margin-top:auto" data-open-lead data-interest="Islamic (swap-free) account">Request Islamic account</button>
+        <button class="btn btn-line" style="margin-top:auto" data-register data-acc="islamic">Request Islamic account</button>
       </article>
       <article class="plan">
         <span class="kind">Start small</span><h3>Cent</h3>
         <div class="price"><b>100×</b><span>Balance shown in cents</span></div>
         <p class="desc">Test live strategies with real execution and small capital. Ideal for new traders and EA testing.</p>
-        <button class="btn btn-line" style="margin-top:auto" data-open-lead data-interest="Cent account">Request Cent account</button>
+        <button class="btn btn-line" style="margin-top:auto" data-register data-acc="cent">Request Cent account</button>
       </article>
     </div>
   </div>
@@ -684,7 +684,7 @@ window.ABSEL_CONFIG = {
 </div>
 
 <div class="mbar">
-  <button class="btn btn-cta" data-open-lead>Open account</button>
+  <button class="btn btn-cta" data-register>Open account</button>
   <a class="btn btn-line" data-cfg-href="loginUrl" href="/portal/">Log in</a>
 </div>
 
@@ -843,6 +843,21 @@ window.ABSEL_CONFIG = {
   }
   function closeModal(){modal.hidden=true;document.body.classList.remove("locked");if(lastFocus&&lastFocus.focus)lastFocus.focus({preventScroll:true})}
   $$("[data-open-lead]").forEach(function(b){b.addEventListener("click",function(e){e.preventDefault();openModal(b.dataset.interest)})});
+  // "Open account" buttons go straight to registration in the client area (the partner code and UTM travel with the visitor)
+  $$("[data-register]").forEach(function(b){b.addEventListener("click",function(e){e.preventDefault();location.href=CFG.registerUrl||"/portal/#register"})});
+  /* ---------- Account types: from a partner link only that partner's types, otherwise all live types that can be opened ---------- */
+  (function(){
+    var code="";try{var o=JSON.parse(localStorage.getItem("ag_ib")||"null");if(o&&o.t>Date.now()-90*864e5)code=o.code||""}catch(e){}
+    fetch("/api/site/accounts"+(code?"?ib="+encodeURIComponent(code):""),{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(d){
+      if(!d||!d.types||!d.types.length)return;
+      var ids=d.types.map(function(t){return t.id});
+      $$(".acc .plan").forEach(function(card){var b=$("[data-acc]",card);if(b&&ids.indexOf(b.dataset.acc)<0)card.style.display="none"});
+      var shown=$$(".acc .plan").filter(function(c){return c.style.display!=="none"}).length;if(shown&&shown<4&&innerWidth>1100){$(".acc").style.gridTemplateColumns="repeat("+shown+",minmax(0,340px))";$(".acc").style.justifyContent="center"}
+      var opts=d.types.map(function(t){return /account/i.test(t.name)?t.name:t.name+" account"});
+      if(!d.ib)opts=opts.concat(["Introducing Broker (IB)","PAMM / MAM","Social trading"]);
+      $$('select[data-id="interest"],select[id$="interest"]').forEach(function(sel){var keep=sel.value;sel.innerHTML="";opts.forEach(function(v){var op=document.createElement("option");op.textContent=v;sel.appendChild(op)});if(opts.indexOf(keep)>=0)sel.value=keep});
+    }).catch(function(){});
+  })();
   $$("[data-close]",modal).forEach(function(b){b.addEventListener("click",closeModal)});
   document.addEventListener("keydown",function(e){
     if(modal.hidden)return;

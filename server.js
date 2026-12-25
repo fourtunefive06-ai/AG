@@ -890,7 +890,7 @@ function startTimers() {
 }
 
 /* ------------------------------------------------- partner (IB) referral links */
-const clickLimit = limiter(30, 15 * 60e3);
+const clickLimit = limiter(30, 15 * 60e3), siteAccLimit = limiter(120, 15 * 60e3);
 function referral(req, res, p, url) {
   const parts = p.split("/").filter(Boolean), code = clean(parts[1], 12).toUpperCase().replace(/[^A-Z0-9]/g, ""), campaign = clean(decodeURIComponent(parts[2] || ""), 60);
   const ip = clientIp(req), join = url.searchParams.get("join") === "partner";
@@ -1071,6 +1071,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/webhooks/payments/cyrafa" && m === "POST") return await cyrafaWebhook(req, res);
     if (p === "/unsubscribe" && (m === "GET" || m === "POST")) return await unsubscribe(req, res, url);
     if (p === "/api/cron/ib-commission" && (m === "GET" || m === "POST")) return await cronIb(req, res, url);
+    if (p === "/api/site/accounts" && m === "GET") { let r = { ib: false, types: [] }; if (siteAccLimit(clientIp(req))) { try { r = crm.siteAccountTypes(url.searchParams.get("ib") || ""); } catch (e) { console.error("site accounts:", e.message); } } return send(res, 200, r, { "Cache-Control": "no-store" }); }
     if (p === "/site-config.js" && (m === "GET" || m === "HEAD")) { const js = "window.ABSEL_SITE=" + JSON.stringify(crm.siteConfig()).replace(/</g, "\\u003c") + ";"; res.writeHead(200, { ...SEC, "Content-Type": MIME[".js"], "Cache-Control": "no-cache" }); return res.end(m === "HEAD" ? undefined : js); }
     if (p === "/api/crm/login" && m === "POST") return await login(req, res);
     if (p === "/api/crm/password" && m === "POST") return await changePassword(req, res);

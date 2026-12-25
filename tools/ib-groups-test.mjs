@@ -95,4 +95,12 @@ ok(!L.some(l => l.account_id === a2), "account in a non-IB group: no rebate");
 const sub1 = L.filter(l => l.account_id === a3), lp = sub1.find(l => l.partner_id === priya.id), lr = sub1.find(l => l.partner_id === rahul.id);
 ok(lp && lp.rate === 5 && lr && lr.rate === 2 && lr.level === 2, "sub-IB client on ECN metals: Priya $5 + Rahul's override $2 (≤ Rahul's $10, ≤ $16)");
 ok(crm.getClient(OPS, aC.id).accounts.find(a => a.id === a2).ib_rebate.ok === false && crm.getClient(OPS, aC.id).accounts.find(a => a.id === a1).ib_rebate.ok === true, "staff see which accounts earn the rebate");
+/* ---------- website: account types for a partner link / general visitors ---------- */
+const sw = crm.siteAccountTypes(store.get("partners", rahul.id).code);
+ok(sw.ib === true && sw.types.map(t => t.id).sort().join() === "cent,ecn,stp", "partner link: the website offers only the IB's plan types");
+ok(crm.siteAccountTypes(store.get("partners", priya.id).code).types.map(t => t.id).sort().join() === "ecn,stp", "sub-IB link: only the sub-IB's plan types");
+const sg = crm.siteAccountTypes("");
+ok(sg.ib === false && sg.types.map(t => t.id).sort().join() === "ecn,stp", "general visitor: only live types that can be opened (with an MT5 group)");
+ok(crm.siteAccountTypes("NOSUCH1").ib === false && crm.siteAccountTypes("NOSUCH1").types.length === 2, "unknown code: same as general");
+ok(!("mt5_group" in sw.types[0]), "website list doesn't show MT5 group names");
 console.log(`✔ IB plans on MT5 groups: ${n} checks passed`);
