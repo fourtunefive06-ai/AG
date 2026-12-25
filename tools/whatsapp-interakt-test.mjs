@@ -51,6 +51,18 @@ throws(() => crm.portalPhoneOtpStart(C2), /Too many codes/, "at most 5 codes an 
 crm.portalPhoneOtpFailed(C2); ok(store.get("clients", C2.id).phone_otp.sent.length === 4 && !store.get("clients", C2.id).phone_otp.hash, "a code that couldn't be sent doesn't count and can't be used");
 crm.saveWaSettings(ADMIN, { mode: "off" }); ok(crm.waMode() === "off" && crm.portalMe(C2).config.phone_otp === false, "mode off: no codes either");
 crm.saveWaSettings(ADMIN, { mode: "otp_only" });
+/* utility mode: service templates go, marketing is skipped */
+crm.saveWaSettings(ADMIN, { mode: "utility" }); ok(crm.waMode() === "utility", "mode: codes + service messages");
+ok(crm.waMayGo({ template_id: "tpl_wa_kyc_ok" }).ok && !crm.waMayGo({ template_id: "tpl_wa_intro" }).ok && /marketing/.test(crm.waMayGo({ template_id: "tpl_wa_intro" }).why), "utility mode: KYC approved goes, an intro (marketing) is skipped");
+const U = crm.waUtilityList(ADMIN); ok(U.some(t => t.id === "tpl_wa_kyc_ok" && t.automations.length) && U.every(t => t.id !== "tpl_wa_intro"), "the list shows service templates and the automations that send them");
+throws(() => crm.saveWaUtility(ADMIN, "tpl_wa_kyc_ok", { wa_template_name: "KYC Approved!", on: true }), /code name/, "code name checked");
+throws(() => crm.saveWaUtility(ADMIN, "tpl_wa_kyc_ok", { wa_template_name: "kyc_approved", params: ["first_name", "password"], on: true }), /Unknown value/, "only known values");
+throws(() => crm.saveWaUtility(ADMIN, "tpl_wa_intro", { wa_template_name: "x" }), /service/, "marketing templates can't be linked here");
+const U2 = crm.saveWaUtility(ADMIN, "tpl_wa_kyc_ok", { wa_template_name: "kyc_approved", wa_language: "en", params: ["first_name"], on: true }).find(t => t.id === "tpl_wa_kyc_ok");
+ok(U2.wa_template_name === "kyc_approved" && U2.params.join() === "first_name" && U2.automations.every(a => a.active), "linked and switched on: its automation runs");
+crm.saveWaUtility(ADMIN, "tpl_wa_kyc_ok", { wa_template_name: "kyc_approved", params: ["first_name"], on: false });
+ok(crm.waUtilityList(ADMIN).find(t => t.id === "tpl_wa_kyc_ok").automations.every(a => !a.active), "switched off: its automation stops");
+crm.saveWaSettings(ADMIN, { mode: "otp_only" });
 
 /* the request sent to Interakt */
 const seen = [];

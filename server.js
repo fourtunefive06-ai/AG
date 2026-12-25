@@ -136,7 +136,7 @@ async function drainQueue() {
       if (!m || m.status !== "queued") continue;
       if (store.transaction(() => crm.skipQueuedImportWelcome(m.id))) continue; // imported leads: no welcome / intro
       try {
-        if (m.channel === "whatsapp" && crm.waMode() !== "all") { store.transaction(() => crm.markMessage(m.id, "skipped", { error: crm.waMode() === "off" ? "WhatsApp is switched off (Settings › WhatsApp)" : "WhatsApp is set to one-time codes only (Settings › WhatsApp)" })); continue; }
+        if (m.channel === "whatsapp") { const g = crm.waMayGo(m); if (!g.ok) { store.transaction(() => crm.markMessage(m.id, "skipped", { error: g.why })); continue; } }
         const lw = m.channel === "whatsapp" && m.lead_id ? store.get("leads", m.lead_id) : null;
         const r = m.channel === "email" ? await sendBranded(m.to, crm.pwMailFor(m)) : await channels.sendWhatsApp(lw ? Object.assign({}, m, { dial_code: lw.dial_code, phone: lw.phone }) : m);
         store.transaction(() => { crm.markMessage(m.id, "sent", { provider_id: r.provider_id }); crm.pwMailDone(m.id); });
@@ -334,6 +334,9 @@ const ASYNC_RPC = {
     return { ok: true, email: r.email, dev_link: dev || undefined };
   },
   // WhatsApp (Interakt): settings, the API key (encrypted, never returned) and a test code
+  waUtilityList: u => crm.waUtilityList(u),
+  // link a service template to its approved Interakt template (code name, language, variables in order) and switch it on
+  saveWaUtility(u, id, d) { if (u.role !== "admin") throw new CrmError("Only admins can change WhatsApp templates.", 403); return store.transaction(() => crm.saveWaUtility(u, id, d || {})); },
   waSettings(u) { const k = waKey(); return Object.assign(crm.waSettingsView(u), { key: { set: !!k.key, from: k.from, last4: k.key ? k.key.slice(-4) : "" }, provider: channels.status().whatsapp }); },
   saveWaSettings(u, p) { crm.saveWaSettings(u, p || {}); return RPC_WA.waSettings(u); },
   saveWaKey(u, key) {
