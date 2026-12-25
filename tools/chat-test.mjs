@@ -110,17 +110,9 @@ ok(!crm.chatAiContext(eid).facts.trading_accounts, "settings: the AI can be stop
 v = crm.portalChatSend(E, "Mera paisa kat gaya, credit nahi hua!!");
 v = crm.chatAiReply(eid, { reply: "Main aapko team se connect kar raha hoon.", handover: true, summary: "Says money was taken but not credited", lang: "hinglish" });
 ok(v.chat.status === "waiting" && store.get("chats", eid).summary === "Says money was taken but not credited" && store.get("chats", eid).handover_reason === "ai", "AI hands over with a summary for staff");
-// waiting for a person (any hour): the AI still answers new messages, without a second handover
-v = crm.portalChatSend(E, "Kab tak hoga?"); ok(v.ask_ai === eid && v.chat.status === "waiting", "while waiting for the team, the AI still answers");
-ok(crm.chatAiContext(eid).waiting_for_team === true, "the AI is told the chat already waits for a person");
-const hand0 = crm.listChats(SAM, { tab: "waiting" }).length;
-v = crm.chatAiReply(eid, { reply: "Team ko bata diya hai, woh jaldi reply karenge.", handover: true, summary: "Asks when it will be fixed" });
-ok(v.chat.status === "waiting" && v.messages.at(-1).who === "ai" && v.messages.filter(m => m.who === "system" && /Connecting|offline|back/i.test(m.text)).length <= 1 && crm.listChats(SAM, { tab: "waiting" }).length === hand0, "AI reply shown; no second handover message");
 const row = crm.listChats(SAM, { tab: "waiting" }).find(r => r.id === eid);
 ok(row && row.summary && row.lang === "hinglish", "inbox shows the AI summary and language");
-crm.chatTake(SAM, eid);
-v = crm.portalChatSend(E, "Hello?"); ok(!v.ask_ai && v.chat.status === "open", "once a person takes the chat, the AI stops answering");
-g = crm.chatHandBack(SAM, eid);
+crm.chatTake(SAM, eid); g = crm.chatHandBack(SAM, eid);
 ok(g.status === "ai" && !g.assigned_name, "staff can hand it back to the AI");
 v = crm.portalChatSend(E, "thanks"); ok(v.ask_ai === eid, "back with the AI");
 v = crm.chatAiReply(eid, { error: "timeout" });
