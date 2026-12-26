@@ -54,7 +54,7 @@ crm.saveWaSettings(ADMIN, { mode: "otp_only" });
 /* utility mode: service templates go, marketing is skipped */
 crm.saveWaSettings(ADMIN, { mode: "utility" }); ok(crm.waMode() === "utility", "mode: codes + service messages");
 ok(crm.waMayGo({ template_id: "tpl_wa_kyc_ok" }).ok && !crm.waMayGo({ template_id: "tpl_wa_intro" }).ok && /marketing/.test(crm.waMayGo({ template_id: "tpl_wa_intro" }).why), "utility mode: KYC approved goes, an intro (marketing) is skipped");
-const U = crm.waUtilityList(ADMIN); ok(U.some(t => t.id === "tpl_wa_kyc_ok" && t.automations.length) && U.every(t => t.id !== "tpl_wa_intro"), "the list shows service templates and the automations that send them");
+const U = crm.waUtilityList(ADMIN); ok(U.some(t => t.id === "tpl_wa_joining_bonus" && t.params.join() === "first_name,amount,login" && t.automations.some(z => z.id === "auto_wa_joining_bonus" && !z.active)), "joining bonus WhatsApp is listed, off until linked"); ok(U.some(t => t.id === "tpl_wa_kyc_ok" && t.automations.length) && U.every(t => t.id !== "tpl_wa_intro"), "the list shows service templates and the automations that send them");
 throws(() => crm.saveWaUtility(ADMIN, "tpl_wa_kyc_ok", { wa_template_name: "KYC Approved!", on: true }), /code name/, "code name checked");
 throws(() => crm.saveWaUtility(ADMIN, "tpl_wa_kyc_ok", { wa_template_name: "kyc_approved", params: ["first_name", "password"], on: true }), /Unknown value/, "only known values");
 throws(() => crm.saveWaUtility(ADMIN, "tpl_wa_intro", { wa_template_name: "x" }), /service/, "marketing templates can't be linked here");

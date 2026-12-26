@@ -30,6 +30,9 @@ try {
       const S = store.all("settings")[0]; S.portal = Object.assign({}, S.portal, { account_types: all.portal.account_types.map(t => Object.assign({}, t, t.id === "ecn" ? { mt5_group: G } : {})) }); S.mt5 = Object.assign({}, S.mt5, { account_creation_enabled: true, money_enabled: true });
       S.bonus_campaigns = [{ id: "JB1", kind: "joining", name: "Welcome $100", amount: 100, status: "active", starts_on: "2020-01-01", ends_on: "", expiry_mode: "never", require_kyc: true, tell_client: true, max_claims: 0, created_at: new Date().toISOString() }];
       store.put("settings", S);
+      // WhatsApp service message for the joining bonus: linked and on (messages are logged; the test has no Interakt key)
+      const tw = store.get("templates", "tpl_wa_joining_bonus"); tw.wa_template_name = "joining_credit"; store.put("templates", tw);
+      const aw = store.get("automations", "auto_wa_joining_bonus"); aw.active = true; store.put("automations", aw);
       // someone already registered: Quick Start must send them to log in
       crm.portalRegister({ first_name: "Old", last_name: "Client", email: "old@example.com", dial_code: "+91", phone: "9800000001", country: "India", password: "Client-pass-2026", terms: true });
     });
@@ -93,6 +96,8 @@ try {
   ok(st.result.account && st.result.account.status === "open" && /^70\d{5}$/.test(st.result.account.login) && st.result.account.leverage === 500, "approval opens the live MT5 account with the chosen leverage");
   ok(mock.state.users.get(st.result.account.login).Group === G, "…in the account type's group");
   ok(st.result.bonus && st.result.bonus.amount === 100 && st.result.bonus.status === "credited", "joining bonus approved by the KYC approver and credited");
+  { let gl, w; for (let i = 0; i < 40 && !w; i++) { gl = await ops("getLead", lead.id); w = (gl.messages || []).find(m => m.template_id === "tpl_wa_joining_bonus"); if (!w) await new Promise(z => setTimeout(z, 1000)); } // automations run every 30 s
+    ok(w && w.wa_template && w.wa_template.name === "joining_credit" && w.wa_template.params.join("|") === "Rahul|$100|" + st.result.account.login, "joining bonus WhatsApp: name, amount and MT5 login filled in"); }
   r = await qs("password", {}); ok(r.ok && r.result.password && r.result.login === st.result.account.login, "MT5 password shown once on screen");
   r = await qs("password", {}); ok(r.status === 422, "…and only once");
 
