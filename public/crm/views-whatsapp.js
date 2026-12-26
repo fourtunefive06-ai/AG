@@ -29,7 +29,7 @@
         <div><button class="c-btn pri" type="submit">Save WhatsApp settings</button></div></form>`;
       const f = $("#waF", page);
       // Service (utility) templates: link and switch on, one row each
-      const VALS = { first_name: "first name", last_name: "last name", full_name: "full name", agent_name: "account manager", login: "MT5 login", server: "MT5 server", account_type: "account type", account: "account", amount: "amount", method: "method", reference: "reference", reason: "reason", retry_url: "retry link", login_url: "client area link", company: "company", leverage: "leverage" };
+      const VALS = { first_name: "first name", last_name: "last name", full_name: "full name", agent_name: "account manager", login: "MT5 login", server: "MT5 server", account_type: "account type", account: "account", amount: "amount", method: "method", reference: "reference", reason: "reason", retry_url: "retry link", login_url: "client area link", company: "company", leverage: "leverage", deposit_amount: "deposit amount" };
       const loadUtil = async () => { const box = $("#waUtilRows", page); let rows; try { rows = await API.call("waUtilityList"); } catch (e) { box.textContent = e.message; return; } if (!alive()) return;
         box.className = ""; box.innerHTML = rows.map(t => { const auto = t.automations.map(a => a.name).join(", ") || "Sent from the lead page only"; const on = t.active && !!t.wa_template_name && t.automations.some(a => a.active);
           return `<div class="waU" data-id="${esc(t.id)}" style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;display:grid;gap:8px">

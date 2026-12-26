@@ -126,7 +126,10 @@ try {
   const q2 = crm.portalRequestAccount(C2, { type: "ecn" }); await execute(ctx, crm.mt5AccountCreate(OPS, q2.id).op);
   const dd = crm.portalDeposit(C2, { account_id: q2.id, method: "offline", amount: 300, fields: { name: "Priya Rao", phone: "9876500000", city: "Mumbai", pincode: "400001" } });
   rr = crm.decidePayment(OPS, dd.id, "complete", { amount: 300, reference: "CASH-1" }); await execute(ctx, rr.op);
+  { const tw = store.get("templates", "tpl_wa_ftd_bonus"); tw.wa_template_name = "ftd_credit"; store.put("templates", tw); const aw = store.get("automations", "auto_wa_ftd_bonus"); aw.active = true; store.put("automations", aw); }
   const ap = crm.approveBonusClaims(MM, crm.listBonusClaims(MM, { status: "eligible" }).map(o => o.id)); for (const op of ap.ops) await execute(ctx, op);
+  crm.tick(); const wam = store.all("messages").find(m => m.template_id === "tpl_wa_ftd_bonus");
+  ok(wam && wam.wa_template.name === "ftd_credit" && wam.wa_template.params.join("|") === "Priya|$300|" + store.get("accounts", q2.id).login + "|$300", "first deposit bonus WhatsApp: name, bonus, MT5 login and deposit filled in");
   const mail = store.all("messages").find(m => m.to === "priya@example.com" && /bonus/.test(m.subject || ""));
   ok(mail && mail.subject === "🎉 Priya, your 100% bonus of $300 is here" && /first deposit of \$300/.test(mail.body), "the FTD bonus email uses the edited template with its variables");
   // take-back email off by default, on when switched on
