@@ -114,6 +114,7 @@ async function boot() {
 
   setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); ibDaily("schedule").catch(e => console.error("IB commission run:", e.message)); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastFx > 3600e3) { lastFx = Date.now(); refreshFx().catch(() => {}); } if (Date.now() - lastBonusExpiry > 600e3) { lastBonusExpiry = Date.now(); try { if (store.transaction(() => crm.expireBonuses()).length) drainMoney(); } catch (e) { console.error("Bonus expiry:", e.message); } } if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
   setTimeout(() => { store.transaction(() => crm.tick()); drainQueue(); }, 3000).unref();
+  setInterval(() => riskTick(), Number(process.env.RISK_EVERY_MS) || 120000).unref(); setTimeout(() => riskTick(), 20000).unref(); // Risk Centre every 2 minutes
   startTimers();
   startMt5();
   listen();
@@ -323,6 +324,12 @@ const RPC = {
 };
 // Actions that call out to other systems (async, outside the database transaction)
 const ASYNC_RPC = {
+  // Risk Centre
+  listRisk: (u, f) => crm.listRisk(u, f), getRiskAlert: (u, id) => crm.getRiskAlert(u, id), clientRisk: (u, id) => crm.clientRisk(u, id), riskTrial: u => crm.riskTrial(u),
+  async reviewRisk(u, id, d) { const r = store.transaction(() => crm.reviewRisk(u, id, d)); drainQueue(); return r; },
+  riskWithdrawal: (u, id) => store.transaction(() => crm.riskWithdrawalView(u, id)),
+  riskSettings: u => crm.riskSettingsView(u), saveRiskSettings: (u, d) => store.transaction(() => crm.saveRiskSettings(u, d)),
+  async riskRunNow(u) { if (!crm.canRisk(u)) throw new CrmError("Not allowed.", 403); await riskTick(); return crm.listRisk(u, {}); },
   // KYC decision; a Quick Start customer's account then opens in MT5 with the joining bonus (in the background)
   async decideKyc(u, id, d, why) { const r = store.transaction(() => crm.decideKyc(u, id, d, why)); if (d === "approved") qsOpenAfterKyc(u, id).catch(e => console.error("Quick Start:", e.message)); return r; },
   qsSettings: u => crm.qsSettingsView(u), saveQsSettings: (u, d) => store.transaction(() => crm.saveQsSettings(u, d)),
@@ -909,6 +916,18 @@ function referral(req, res, p, url, target) {
   return send(res, 302, "", { Location: "/" + (q.toString() ? "?" + q : "") + (join ? "#partners" : ""), "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
 }
 
+
+/* ------------------------------------------------- Risk Centre: run the rules, send High alerts at once and the daily Medium summary */
+let riskBusy = false;
+async function riskTick() {
+  if (riskBusy) return; riskBusy = true;
+  try {
+    store.transaction(() => crm.riskRun());
+    const dg = store.transaction(() => crm.riskDigest()); const mails = crm.takeRiskMail(); if (dg) mails.push(dg);
+    for (const m of mails) { const mail = crm.systemEmail("tpl_sys_risk", { subject: m.subject, details: m.lines.join("\n\n"), login_url: siteUrl() + CRM_PATH + "/#/risk" }); if (!mail) continue;
+      for (const to of m.to) { try { await sendBranded(to, mail); } catch (e) { console.error("risk email:", e.message); } } }
+  } catch (e) { console.error("risk run:", e.message); } finally { riskBusy = false; }
+}
 
 /* ------------------------------------------------- Quick Start page (abselglobal.com/start) */
 // One page: details → code (email, or WhatsApp once approved) → account → ID + selfie → the team approves while the customer waits.

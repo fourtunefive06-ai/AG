@@ -45,7 +45,8 @@
   const seesAll = () => isMgr() || isMkt();
   const canComm = () => isMgr() || isMktMgr();
   const isOps = () => isAdmin() || role() === "operations";              // client-area operations (accounts, money)
-  const isKyc = () => isOps() || role() === "compliance";                  // document review
+  const isKyc = () => isOps() || role() === "compliance";
+  const isRisk = () => isAdmin() || ["manager", "operations", "compliance"].includes(role()); // Risk Centre: see and review alerts                  // document review
   const isPartnerships = () => isAdmin() || role() === "partnerships";    // IB / partner programme
   const roleLabel = r => (C.state.meta && C.state.meta.role_labels && C.state.meta.role_labels[r]) || r;
   const salesUsers = () => C.state.meta.users.filter(u => u.sales);
@@ -62,6 +63,7 @@
 
   const I = (p, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const ICONS = {
+    shield: I('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16h.01"/>'),
     route: I('<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/>'),
     idcard: I('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16a3.4 3.4 0 0 1 6.4 0M14 10h4M14 13h3"/>'), bank: I('<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'),
     gift: I('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'), play: I('<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M10 8l5 3-5 3z"/><path d="M8 21h8"/>'),
@@ -237,6 +239,9 @@
       ["money", "Deposits & withdrawals", "cash", () => isOps() || isMgr(), "money", "Approve, credit and pay client payments"],
       ["payperf", "Payment performance", "chart", seesPayPerf, "", "Payment volumes, speed and methods"],
       ["ibpayouts", "IB payouts", "cash", isOps, "ibpay", "Partner commission payouts to pay"]] }] },
+    { hub: "risk", label: "Risk", icon: "shield", groups: [{ title: "", items: [
+      ["risk", "Risk Centre", "shield", isRisk, "risk", "Risky trading, linked accounts and withdrawals: evidence and one decision"],
+      ["risksettings", "Risk rules", "gear", isRisk, "", "Limits per rule and MT5 group, exclusions, alert emails, trial mode"]] }] },
     { hub: "marketing", label: "Marketing", icon: "megaphone", groups: [
       { title: "", items: [
         ["mkt", "Marketing overview", "pie", isMkt, "", "Leads, cost and FTDs by channel and campaign"],
@@ -565,7 +570,7 @@
   }
   function drawBadges() {
     const m = C.state.meta; if (!m) return;
-    const vals = { chat: (m.chat || {}).waiting || 0, inbox: m.inbox_unread, deposits: m.deposits_pending, bonus: m.bonuses_pending, kyc: m.ops_pending ? m.ops_pending.kyc : 0, accounts: m.ops_pending ? m.ops_pending.accounts : 0, money: m.ops_pending ? m.ops_pending.money : 0, mt5unlinked: (m.mt5 || {}).unlinked || 0, ibapps: (m.ib || {}).applications || 0, ibpay: (m.ib || {}).payouts || 0, broadcasts: m.broadcasts_pending, reviews: m.reviews_new, queue: C.state.queueCount };
+    const vals = { risk: m.risk_high || 0, chat: (m.chat || {}).waiting || 0, inbox: m.inbox_unread, deposits: m.deposits_pending, bonus: m.bonuses_pending, kyc: m.ops_pending ? m.ops_pending.kyc : 0, accounts: m.ops_pending ? m.ops_pending.accounts : 0, money: m.ops_pending ? m.ops_pending.money : 0, mt5unlinked: (m.mt5 || {}).unlinked || 0, ibapps: (m.ib || {}).applications || 0, ibpay: (m.ib || {}).payouts || 0, broadcasts: m.broadcasts_pending, reviews: m.reviews_new, queue: C.state.queueCount };
     $$("[data-badge]").forEach(b => { const n = vals[b.dataset.badge] || 0; b.textContent = n; b.hidden = !n; });
     // Each hub shows the sum of its pages' badges; More on the phone bar sums the hubs it hides.
     const hubSum = h => [...new Set(hubPages(h).map(i => i[4]).filter(Boolean))].reduce((s, k) => s + (Number(vals[k]) || 0), 0);
