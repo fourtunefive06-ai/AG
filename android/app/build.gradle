@@ -1,8 +1,8 @@
 plugins { id "com.android.application" }
 
 // Version: change both for every release (versionCode must always go up)
-def appVersionCode = 2
-def appVersionName = "1.1.0"
+def appVersionCode = 3
+def appVersionName = "1.1.1"
 def serverUrl = System.getenv("OPS_SERVER_URL") ?: "https://abselglobal.com/ops/"
 
 android {
