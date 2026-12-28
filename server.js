@@ -1050,7 +1050,8 @@ async function qsOpenAfterKyc(u, clientId) {
   try {
     const r = store.transaction(() => crm.mt5AccountCreate(u, q.account_id, { confirm_duplicate: true }));
     await mt5Run(r.op, r.account, "account", u);
-    const ids = store.transaction(() => crm.qsBonusIds(u, clientId));
+    const ids0 = store.transaction(() => crm.qsBonusIds(u, clientId));
+    const ids = ids0.length ? store.transaction(() => crm.qsBonusSplit(u, ids0)).clean : []; // any warning → the bonus waits for a person
     if (ids.length) { const b = store.transaction(() => crm.approveBonusClaims(u, ids)); for (const op of b.ops) { try { await mt5Run(op, null, "money", u); } catch (e) { console.error("Quick Start bonus:", e.message); } } }
   } catch (e) { console.error("Quick Start account:", e.message); }
 }

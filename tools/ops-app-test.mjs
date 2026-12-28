@@ -62,6 +62,13 @@ throws(() => crm.opsGate(OPS, "bonus", c3.id, "approve", {}), /campaign amount|F
 const bPend = pay(bOk, accB, "withdrawal", 20, "pending", T - 3600e3, { pay_fields: { account_name: "Meera Iyer", account_number: "1234567890" } });
 it = item(OPS, "bonus", c1.id); ok(check(it, "no_wd").status === "warn", "joining bonus: a withdrawal request is flagged");
 
+/* ---------- Quick Start instant bonus: only when clean ---------- */
+const qClean = client("Nisha", "Verma", { kyc: "approved" }), aq1 = account(qClean, "44801");
+const qDupA = client("Dev", "Kumar", { kyc: "approved", phone: "9822233344" }), aq2 = account(qDupA, "44802"); client("Dev", "Other", { phone: "9822233344" });
+const k1 = claim(qClean, aq1), k2 = claim(qDupA, aq2);
+const split = crm.qsBonusSplit(OPS, [k1.id, k2.id]);
+ok(split.clean.join() === k1.id && split.held.length === 1 && split.held[0].id === k2.id && /same phone or email/i.test(store.get("mt5_ops", k2.id).held_reason), "Quick Start: clean bonus goes at once; same-phone bonus is held with the reason");
+ok(item(OPS, "bonus", k2.id).facts.some(([k]) => /Held/.test(k)), "held reason shown in the ops app");
 /* ---------- FTD bonus: chargeback and amount ---------- */
 const ftd = crm.saveBonusCampaign(MM, { kind: "ftd", name: "FTD 50%", percent: 50, max_per_deposit: 500, status: "active", require_kyc: true, starts_on: "2026-12-01" });
 const fx = client("Asha", "Rao", { kyc: "approved" }), afx = account(fx, "44700"), dep = pay(fx, afx, "deposit", 200, "completed", T - D);
