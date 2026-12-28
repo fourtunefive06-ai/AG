@@ -21,6 +21,7 @@ const channels = require("./lib/channels.js");
 const b2b = require("./lib/b2binpay.js");
 const cyrafa = require("./lib/cyrafa.js");
 const mt5 = require("./lib/mt5.js");
+const tg = require("./lib/telegram.js"); // Telegram bot: channel join requests, follow-ups, broadcasts (Marketing › Telegram)
 const ai = require("./lib/ai.js"); // client chat assistant: Gemini or Claude, chosen in Settings › Client chat
 /* AI keys: from the environment (GEMINI_API_KEY / ANTHROPIC_API_KEY), else saved by an admin in Settings › Client chat.
    Saved keys are encrypted (AES-256-GCM, key derived from SESSION_SECRET) in their own record, never in the settings
@@ -33,6 +34,9 @@ const aiKeyRec = () => store.get("mt5_state", "ai_keys") || { id: "ai_keys" };
 function aiKey(provider) { const e = (process.env[AI_ENV[provider]] || "").trim(); if (e) return { key: e, from: "env" }; const k = aiKeyDec(aiKeyRec()[provider]); return k ? { key: k, from: "settings" } : { key: "", from: "" }; }
 // WhatsApp through Interakt: the API key is saved by an admin (encrypted, own record) or set as INTERAKT_API_KEY
 const waKeyRec = () => store.get("mt5_state", "wa_keys") || { id: "wa_keys" };
+// Telegram bot token: typed by an admin in Settings › Telegram, stored encrypted, never returned (or TELEGRAM_BOT_TOKEN)
+const tgKeyRec = () => store.get("mt5_state", "tg_keys") || { id: "tg_keys" };
+const tgToken = () => (process.env.TELEGRAM_BOT_TOKEN || "").trim() || aiKeyDec(tgKeyRec().token) || "";
 const waKey = () => { const e = (process.env.INTERAKT_API_KEY || "").trim(); if (e) return { key: e, from: "env" }; const k = aiKeyDec(waKeyRec().interakt); return k ? { key: k, from: "settings" } : { key: "", from: "" }; };
 function aiOpts() { const p = crm.chatAiProvider(); return Object.assign(p, { key: aiKey(p.provider).key }); }
 const aiInfo = () => Object.fromEntries(Object.keys(AI_ENV).map(p => { const k = aiKey(p); return [p, { set: !!k.key, from: k.from, last4: k.key ? k.key.slice(-4) : "", env_name: AI_ENV[p] }]; }));
@@ -114,6 +118,7 @@ async function boot() {
 
   setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); ibDaily("schedule").catch(e => console.error("IB commission run:", e.message)); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastFx > 3600e3) { lastFx = Date.now(); refreshFx().catch(() => {}); } if (Date.now() - lastBonusExpiry > 600e3) { lastBonusExpiry = Date.now(); try { if (store.transaction(() => crm.expireBonuses()).length) drainMoney(); } catch (e) { console.error("Bonus expiry:", e.message); } } if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
   setTimeout(() => { store.transaction(() => crm.tick()); drainQueue(); }, 3000).unref();
+  setInterval(() => tgTick(), Number(process.env.TG_EVERY_MS) || 300000).unref(); // Telegram follow-ups every 5 minutes
   setInterval(() => riskTick(), Number(process.env.RISK_EVERY_MS) || 120000).unref(); setTimeout(() => riskTick(), 20000).unref(); // Risk Centre every 2 minutes
   startTimers();
   startMt5();
@@ -348,6 +353,41 @@ const ASYNC_RPC = {
     if (kind === "money" && action === "approve") return ASYNC_RPC.mt5MoneyApprove(u, id);
     if (kind === "money" && action === "reject") return store.transaction(() => crm.mt5MoneyReject(u, id, d.reason));
     throw new CrmError("Unknown action.");
+  },
+  // Telegram bot (Marketing › Telegram, Settings › Telegram)
+  tgView: u => crm.tgView(u), saveTgSettings: (u, d) => store.transaction(() => crm.saveTgSettings(u, d || {})),
+  async tgStatus(u) { if (u.role !== "admin" && u.role !== "marketing_manager") throw new CrmError("Not allowed.", 403); return tgStatus(u); },
+  async saveTgToken(u, token) {
+    if (u.role !== "admin") throw new CrmError("Only admins can change the Telegram bot token.", 403);
+    const k = String(token || "").trim(); if (!/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(k)) throw new CrmError("That doesn't look like a bot token. Copy the whole token from @BotFather (numbers, a colon, then letters).", 422, { token: "Check it" });
+    await tg.call(k, "getMe").catch(e => { throw new CrmError("Telegram didn't accept this token: " + e.message + ". Nothing was saved.", 422, { token: "Not accepted" }); });
+    store.transaction(() => { const r = tgKeyRec(); r.token = aiKeyEnc(k); r.token_at = new Date().toISOString(); r.token_by = u.id; r.secret = crypto.randomBytes(24).toString("hex"); store.put("mt5_state", r); crm.logChatKey(u, "telegram", "saved"); });
+    try { return await tgConnect(u); } catch (e) { return Object.assign(await tgStatus(u), { warning: e.message }); }
+  },
+  async removeTgToken(u) {
+    if (u.role !== "admin") throw new CrmError("Only admins can change the Telegram bot token.", 403);
+    const t = tgToken(); if (t) await tg.call(t, "deleteWebhook").catch(() => {});
+    store.transaction(() => { const r = tgKeyRec(); delete r.token; delete r.secret; store.put("mt5_state", r); crm.logChatKey(u, "telegram", "removed"); crm.tgSetBot(u, { bot_id: null, bot_username: "" }); });
+    return tgStatus(u);
+  },
+  async saveTgChannel(u, channel) { store.transaction(() => crm.saveTgSettings(u, { channel })); return tgStatus(u); },
+  async tgReconnect(u) { if (u.role !== "admin") throw new CrmError("Only admins can do this.", 403); return tgConnect(u); },
+  async tgCampaignCreate(u, d) {
+    const p = store.transaction(() => crm.tgCampaignPrepare(u, d || {}));
+    const link = await tg.call(tgToken(), p.action.method, p.action.params).catch(e => { throw new CrmError("Telegram didn't create the link: " + e.message); });
+    store.transaction(() => crm.tgCampaignLinked(u, p.campaign, link.invite_link)); return crm.tgView(u);
+  },
+  async tgCampaignRevoke(u, id) { const r = store.transaction(() => crm.tgCampaignRevoke(u, id)); if (r.action) await tg.call(tgToken(), r.action.method, r.action.params).catch(e => console.error("Telegram revoke:", e.message)); return crm.tgView(u); },
+  async tgBroadcast(u, d) {
+    const r = store.transaction(() => crm.tgBroadcast(u, d || {})); if (!r.actions) return r;
+    tgRun(r.actions).then(x => console.log(`Telegram broadcast: ${x.ok} sent, ${x.failed} failed`)); // sent in the background, ~20 a second
+    return { count: r.count, sending: true };
+  },
+  async tgPin(u) {
+    const a = store.transaction(() => crm.tgPinPrepare(u)), t = tgToken();
+    const msg = await tg.call(t, a.method, a.params).catch(e => { throw new CrmError("Telegram didn't post it: " + e.message); });
+    await tg.call(t, "pinChatMessage", { chat_id: a.params.chat_id, message_id: msg.message_id, disable_notification: true }).catch(e => { throw new CrmError("Posted, but not pinned: " + e.message); });
+    return { ok: true, message_id: msg.message_id };
   },
   // Risk Centre
   listRisk: (u, f) => crm.listRisk(u, f), getRiskAlert: (u, id) => crm.getRiskAlert(u, id), clientRisk: (u, id) => crm.clientRisk(u, id), riskTrial: u => crm.riskTrial(u),
@@ -944,6 +984,42 @@ function referral(req, res, p, url, target) {
 
 /* ------------------------------------------------- Risk Centre: run the rules, send High alerts at once and the daily Medium summary */
 let riskBusy = false;
+// Telegram: send what the core decided; a refusal like "bot was blocked" marks the person so we stop messaging them
+async function tgRun(actions) { const t = tgToken(); if (!t || !actions || !actions.length) return { ok: 0, failed: 0 }; return tg.sendAll(t, actions, (a, e) => { if (a.tg) store.transaction(() => crm.tgSendFailed(a.tg, e.message)); console.error(`Telegram ${a.method} (${a.kind || ""}): ${e.message}`); }); }
+let tgBusy = false;
+async function tgTick() { if (tgBusy || !tgToken()) return; tgBusy = true; try { const acts = store.transaction(() => crm.tgFollowups()); await tgRun(acts); } catch (e) { console.error("Telegram follow-ups:", e.message); } finally { tgBusy = false; } }
+async function telegramHook(req, res) {
+  const want = tgKeyRec().secret || "", got = String(req.headers["x-telegram-bot-api-secret-token"] || "");
+  if (!want || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) return send(res, 401, { ok: false });
+  const up = await readJson(req, 256 * 1024);
+  send(res, 200, { ok: true }); // answer Telegram at once; the welcome must go out within its 5-minute window
+  try { const acts = store.transaction(() => crm.tgUpdate(up)); await tgRun(acts); } catch (e) { console.error("Telegram update:", e.message); }
+}
+async function tgStatus(u) {
+  const t = tgToken(), c = crm.tgCfg(), out = { connected: !!t, from: process.env.TELEGRAM_BOT_TOKEN ? "env" : t ? "settings" : "", last4: t ? t.slice(-4) : "", bot: c.bot_username ? { username: c.bot_username, name: c.bot_name || "" } : null, channel: c.channel, channel_title: c.channel_title || "", checks: [] };
+  if (!t) return out;
+  const ck = (label, ok, detail) => out.checks.push({ label, ok, detail: detail || "" });
+  try { const me = await tg.call(t, "getMe"); ck("Bot token works: @" + me.username, true); out.bot = { username: me.username, name: me.first_name };
+    if (c.channel) { try { const ch = await tg.call(t, "getChat", { chat_id: c.channel }); const mem = await tg.call(t, "getChatMember", { chat_id: ch.id, user_id: me.id });
+      ck(`Channel found: ${ch.title}`, true); ck("Bot is a channel admin", mem.status === "administrator"); ck("Bot can add subscribers (invite links, join requests)", !!mem.can_invite_users); ck("Bot can post messages (pinned post)", !!mem.can_post_messages);
+      if (ch.id !== c.channel_id || ch.title !== c.channel_title || me.username !== c.bot_username) store.transaction(() => crm.tgSetBot(u, { bot_id: me.id, bot_username: me.username, bot_name: me.first_name, channel_id: ch.id, channel_title: ch.title }));
+    } catch (e) { ck("Channel " + c.channel, false, e.message); } } else ck("Channel set", false, "Enter the channel's @username");
+    const wh = await tg.call(t, "getWebhookInfo"); const want = siteUrl() + "/api/telegram/hook";
+    ck("Telegram sends updates to this server", wh.url === want, wh.url === want ? (wh.pending_update_count ? wh.pending_update_count + " waiting" : "") : "Press Reconnect (" + (wh.url || "not set") + ")");
+    if (wh.last_error_message && wh.last_error_date && Date.now() / 1000 - wh.last_error_date < 3600) ck("No delivery errors in the last hour", false, wh.last_error_message);
+  } catch (e) { ck("Bot token works", false, e.message); }
+  return out;
+}
+async function tgConnect(u) {
+  const t = tgToken(); if (!t) throw new CrmError("Add the bot token first.");
+  if (!/^https:\/\//.test(siteUrl())) throw new CrmError("Telegram needs the site address to start with https:// (Settings → Website address). On a test computer the bot can't receive updates.");
+  const me = await tg.call(t, "getMe").catch(e => { throw new CrmError("Telegram didn't accept the token: " + e.message, 422, { token: "Not accepted" }); });
+  const r = tgKeyRec(); if (!r.secret) { r.secret = crypto.randomBytes(24).toString("hex"); store.transaction(() => store.put("mt5_state", r)); }
+  await tg.call(t, "setWebhook", { url: siteUrl() + "/api/telegram/hook", secret_token: r.secret, allowed_updates: ["message", "chat_join_request", "my_chat_member"], max_connections: 20 });
+  await tg.call(t, "setMyCommands", { commands: [{ command: "start", description: "Get started / claim your bonus" }, { command: "stop", description: "Stop messages" }] }).catch(() => {});
+  store.transaction(() => crm.tgSetBot(u, { bot_id: me.id, bot_username: me.username, bot_name: me.first_name }));
+  return tgStatus(u);
+}
 async function riskTick() {
   if (riskBusy) return; riskBusy = true;
   try {
@@ -1178,6 +1254,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/webhooks/payments/b2binpay" && m === "POST") return await b2bCallback(req, res);
     if (p === "/webhooks/payments/cyrafa" && m === "POST") return await cyrafaWebhook(req, res);
     if (p === "/unsubscribe" && (m === "GET" || m === "POST")) return await unsubscribe(req, res, url);
+    if (p === "/api/telegram/hook" && m === "POST") return await telegramHook(req, res);
     if (p === "/api/cron/ib-commission" && (m === "GET" || m === "POST")) return await cronIb(req, res, url);
     if (p.startsWith("/api/portal/qs/")) return await quickStart(req, res, p.slice(15), url); // under /api/portal so the client-area cookie comes with it
     if (p === "/api/site/accounts" && m === "GET") { let r = { ib: false, types: [] }; if (siteAccLimit(clientIp(req))) { try { r = crm.siteAccountTypes(url.searchParams.get("ib") || ""); } catch (e) { console.error("site accounts:", e.message); } } return send(res, 200, r, { "Cache-Control": "no-store" }); }
@@ -1189,6 +1266,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/api/portal/") && m === "POST") return await portal(req, res, p.slice(12));
     if (p.startsWith("/api/")) return send(res, 404, { ok: false, error: "Not found" });
     if (/^\/r\/[A-Za-z0-9]{4,12}(\/[^/]{0,60})?\/?$/.test(p) && m === "GET") return referral(req, res, p, url);
+    if (/^\/tg\/[a-z0-9]{6,16}$/.test(p) && m === "GET") { const r = store.transaction(() => crm.tgClick(p.slice(4))); return send(res, 302, "", { Location: r.url || "/start", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }); } // the bot's "Open my account" button
     if (/^\/join\/[A-Za-z0-9]{4,12}(\/[^/]{0,60})?\/?$/.test(p) && m === "GET") return referral(req, res, p, url, "/start"); // partner link to the Quick Start page
     if (m !== "GET" && m !== "HEAD") return send(res, 405, "Method not allowed");
     return serveStatic(req, res, p);

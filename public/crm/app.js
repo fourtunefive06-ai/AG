@@ -249,6 +249,7 @@
         ["quickstart", "Quick Start page", "send", () => isMkt() || isOps(), "", "One-page sign-up for ads and partner links: settings and tracked links"],
         ["bonuscamp", "Bonus campaigns", "gift", () => isMkt() || isOps() || role() === "marketing_manager", "", "Joining, FTD and deposit bonuses as MT5 credit: campaigns and approvals"],
         ["broadcasts", "Broadcasts", "send", isMkt, "broadcasts", "One WhatsApp or email to a group of leads"],
+        ["telegram", "Telegram", "send", isMkt, "", "Channel campaign links, the bot's welcome and follow-ups, broadcasts"],
         ["sources", "Lead sources", "plug", isMkt, "", "Website, Meta, Google and API lead sources"],
         ["leads", "Leads (view only)", "list", () => isMkt() && !isSales(), "", "Browse the leads marketing brought in"]] },
       { title: "Messaging", items: [
@@ -267,7 +268,7 @@
         ["overview", "Business overview", "grid", seesBiz, "", "Leads, FTDs, funding and clients across the business"],
         ["payperf", "Payment performance", "chart", seesPayPerf, "", "Payment volumes, speed and methods"]] }] },
     { hub: "settings", label: "Settings", icon: "gear", bottom: true, groups: [
-      { title: "Organisation", items: [["settings", "Settings", "gear", isAdmin, "", "Company, sales rules, integrations and security"], ["websitesettings", "Website settings", "gear", isAdmin, "", "Links, WhatsApp number and support email on abselglobal.com"], ["whatsappsettings", "WhatsApp", "msg", isAdmin, "", "Interakt connection, one-time codes and what WhatsApp may send"]] },
+      { title: "Organisation", items: [["settings", "Settings", "gear", isAdmin, "", "Company, sales rules, integrations and security"], ["websitesettings", "Website settings", "gear", isAdmin, "", "Links, WhatsApp number and support email on abselglobal.com"], ["whatsappsettings", "WhatsApp", "msg", isAdmin, "", "Interakt connection, one-time codes and what WhatsApp may send"], ["tgsettings", "Telegram", "send", isAdmin, "", "Bot token, channel and connection check"]] },
       { title: "People", items: [["team", "Team", "users", () => isMgr() || isMktMgr(), "", "Users, roles, territories and targets"]] },
       { title: "Client area", items: [["portalsettings", "Client area settings", "gear", isAdmin, "", "Account types, payments, MT5 and the partner programme"], ["chatsettings", "Client chat", "msg", isAdmin, "", "Chat hours, who answers, the AI assistant and its knowledge"], ["mt5groups", "MT5 groups", "grid", () => isOps() || C.isPartnerships(), "", "Our Global\\ groups: what clients see, IB use and max rebate"]] },
       { title: "Data", items: [["import", "Import leads", "upload", () => isMgr() || isMktMgr(), "", "Upload leads from a CSV file"]] }] },
