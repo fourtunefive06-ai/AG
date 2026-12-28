@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213D">
+<meta name="robots" content="noindex, nofollow">
+<title>Absel Ops</title>
+<style>
+:root{--navy:#14213D;--red:#D7263D;--bg:#F3F5F9;--card:#fff;--line:#E1E6EF;--ink:#14213D;--soft:#4A5672;--muted:#5A6782;--ok:#137A47;--okb:#DDF3E7;--bad:#B3132A;--badb:#FCE3E6;--warn:#8A5200;--warnb:#FDEFD6;--info:#4A5570;--infob:#E7EAF0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+#app{display:flex;flex-direction:column;height:100%;max-width:560px;margin:0 auto;background:var(--bg)}
+.top{background:var(--navy);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 14px 12px;display:flex;align-items:center;gap:10px;flex:none}
+.top .k{font-size:12px;color:#AFC0DD;font-weight:600}.top h1{font-size:19px;margin:0;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:44px;height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.duty{border:0;border-radius:999px;padding:8px 12px;font-weight:700;font-size:12px;color:#fff;min-height:36px}
+main{flex:1;overflow-y:auto;padding:12px 12px 18px;display:flex;flex-direction:column;gap:10px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;text-align:left;min-height:76px}
+.tile span{display:block;font-size:12px;color:var(--soft);font-weight:600}.tile b{font-size:26px;font-weight:800}
+.lab{font-size:11px;font-weight:700;letter-spacing:.4px;color:var(--muted);text-transform:uppercase;margin:4px 2px 0}
+.it{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;text-align:left;display:flex;gap:11px;align-items:flex-start;width:100%}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
+.it .t{font-size:15px;font-weight:700}.it .s{font-size:13px;color:var(--soft)}.it .m{font-size:12px;font-weight:700;color:var(--muted)}
+.chip{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:2px 7px}
+.c-pass{background:var(--okb);color:var(--ok)}.c-fail{background:var(--badb);color:var(--bad)}.c-warn{background:var(--warnb);color:var(--warn)}.c-info,.c-manual{background:var(--infob);color:var(--info)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 13px;display:flex;flex-direction:column;gap:7px}
+.ck{display:flex;gap:9px;align-items:flex-start;font-size:14px}.ck .chip{flex:none;min-width:24px;text-align:center;margin-top:1px}.ck small{display:block;color:var(--soft);font-size:12.5px}
+.ck label{display:flex;gap:9px;align-items:flex-start;width:100%}.ck input{width:22px;height:22px;flex:none;margin:0}
+.fact{display:flex;justify-content:space-between;gap:10px;font-size:14px;border-bottom:1px dashed var(--line);padding:3px 0}.fact span{color:var(--muted)}.fact b{text-align:right;word-break:break-word}
+.banner{border-radius:14px;padding:11px 13px;font-size:14px;font-weight:600}
+.b-ok{background:var(--okb);color:var(--ok)}.b-bad{background:var(--badb);color:var(--bad)}.b-warn{background:var(--warnb);color:var(--warn)}
+textarea,input[type=text],input[type=number],input[type=password],select{width:100%;border:1px solid #C9D3E6;border-radius:12px;padding:11px;background:#fff;font-size:16px}
+textarea{resize:none}
+.btns{display:flex;gap:8px}.btn{flex:1;min-height:48px;border-radius:12px;border:1px solid #C9D3E6;background:#fff;font-weight:700;font-size:15px;padding:0 10px}
+.btn.pos{background:var(--ok);border-color:var(--ok);color:#fff}.btn.dan{color:var(--bad);border-color:#F0C3CA}.btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}.btn[disabled]{opacity:.5}
+.chips{display:flex;flex-wrap:wrap;gap:7px}.chips button{border:1px solid #C9D3E6;background:#fff;border-radius:999px;padding:8px 12px;font-size:13px;min-height:40px}.chips button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.msg{max-width:84%;border-radius:14px;padding:9px 11px;font-size:14px;white-space:pre-wrap;word-break:break-word}.msg small{display:block;font-size:11px;font-weight:700;opacity:.75}
+.msg.them{background:#fff;border:1px solid var(--line);align-self:flex-start}.msg.me{background:var(--navy);color:#fff;align-self:flex-end}
+.docs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.doc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;font-size:13px;font-weight:600;text-align:left;min-height:120px}
+.doc img{width:100%;height:110px;object-fit:cover;border-radius:8px;background:#EEF2FA;display:block;margin-bottom:5px}
+nav{flex:none;display:flex;background:#fff;border-top:1px solid var(--line);padding:3px 2px calc(5px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;font-weight:700;color:var(--muted);min-height:54px;justify-content:center;position:relative}
+nav button.on{color:var(--red)}nav svg{width:22px;height:22px}
+nav .n{position:absolute;top:3px;left:50%;margin-left:5px;min-width:17px;height:17px;border-radius:9px;background:var(--red);color:#fff;font-size:10.5px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.toast{position:fixed;left:14px;right:14px;bottom:calc(78px + env(safe-area-inset-bottom));max-width:530px;margin:0 auto;background:var(--navy);color:#fff;border-radius:12px;padding:12px 14px;font-weight:600;box-shadow:0 10px 30px rgba(20,33,61,.3);z-index:9}
+.empty{background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px;text-align:center;color:var(--soft)}.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.login{padding:34px 20px;display:flex;flex-direction:column;gap:12px}.login h2{margin:0 0 4px;font-size:24px}
+.big{width:100%;max-height:70vh;object-fit:contain;border-radius:10px;background:#000}
+.seg{display:flex;background:#E4E9F2;border-radius:12px;padding:4px;gap:4px}.seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:transparent;font-weight:600;font-size:13.5px}.seg button.on{background:#fff}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="api.js"></script>
+<script>
+{
+const API = window.CRM_API, NATIVE = window.AbselApp || null; // the Android app adds AbselApp (duty switch, sound, sign-in state)
+const $ = s => document.querySelector(s), esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const AREAS = [["now", "Now", "M4 12l8-8 8 8M6 10v10h12V10"], ["chat", "Chat", "M4 5h16v11H8l-4 4z"], ["kyc", "KYC", "M3 6h18v12H3zM7 10h4M7 14h6M15 10h3"], ["risk", "Risk", "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"], ["bonus", "Bonus", "M4 10h16v10H4zM2 7h20v3H2zM12 7v13"], ["money", "Money", "M3 7h18v10H3zM12 10a2 2 0 100 4 2 2 0 000-4z"]];
+const AREA_OF = { chat: "chat", kyc: "kyc", account: "kyc", risk: "risk", bonus: "bonus", withdrawal: "money", deposit: "money", money: "money" };
+const KIND_LABEL = { chat: "Chat", kyc: "KYC", account: "Account opening", risk: "Risk", bonus: "Bonus", withdrawal: "Withdrawal", deposit: "Deposit", money: "Manual money" };
+const MARK = { pass: "✓", fail: "✗", warn: "!", info: "?", manual: "☐" };
+let S = { user: null, feed: null, tab: "now", seg: "kyc", open: null, item: null, draft: {}, busy: false, duty: true };
+try { S.duty = localStorage.getItem("ops_duty") !== "0"; } catch (e) {}
+const toast = (t, ms) => { let el = $(".toast"); if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); } el.textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => el.remove(), ms || 2600); };
+const waitTxt = m => m < 1 ? "just now" : m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : Math.floor(m / 1440) + " d";
+const dotOf = i => i.urgent ? "var(--red)" : i.summary && (i.summary.fail || i.summary.hard) ? "#E08A00" : i.summary && !i.summary.fail && !i.summary.warn ? "var(--ok)" : "#8A94AA";
+const sumTxt = s => !s ? "" : s.hard ? `✗ ${s.hard} blocking` : s.fail || s.warn ? `! ${s.fail + s.warn} to look at` : "✓ all checks pass" + (s.manual ? ` · ${s.manual} to tick` : "");
+
+async function boot() {
+  try { const m = await API.call("meta"); S.user = m.user || m.me || { name: "" }; } catch (e) { if (e.auth) return loginView(); }
+  if (NATIVE && NATIVE.signedIn) try { NATIVE.signedIn(S.user.name || "", S.duty); } catch (e) {}
+  await refresh(); setInterval(() => { if (!document.hidden && !S.open) refresh(true); }, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(true); });
+  window.addEventListener("hashchange", fromHash); fromHash();
+}
+function fromHash() { const m = location.hash.match(/^#open-(\w+)-(.+)$/); if (m) openItem(m[1], decodeURIComponent(m[2])); }
+async function refresh(quiet) {
+  try { S.feed = await API.call("opsFeed"); if (!S.open) render(); if (NATIVE && NATIVE.setCounts) try { NATIVE.setCounts(JSON.stringify(S.feed.counts)); } catch (e) {} }
+  catch (e) { if (e.auth) return loginView(); if (!quiet) toast(e.message); }
+}
+function loginView(err) {
+  if (NATIVE && NATIVE.signedOut) try { NATIVE.signedOut(); } catch (e) {}
+  $("#app").innerHTML = `<div class="top"><div style="flex:1"><div class="k">Absel Global</div><h1>Ops app</h1></div></div>
+  <form class="login" id="lf"><h2>Sign in</h2><div style="color:var(--soft)">Use your back-office login. Your role decides what you see.</div>
+  <label>Username<input type="text" id="u" autocomplete="username" autocapitalize="none" required></label>
+  <label>Password<input type="password" id="p" autocomplete="current-password" required></label>
+  <label id="cw" hidden>Code from your authenticator app<input type="text" id="c" inputmode="numeric" autocomplete="one-time-code"></label>
+  ${err ? `<div class="banner b-bad">${esc(err)}</div>` : ""}<button class="btn pri" type="submit">Sign in</button></form>`;
+  $("#lf").addEventListener("submit", async ev => { ev.preventDefault(); try {
+    const r = await API.login($("#u").value.trim(), $("#p").value, $("#c").value.trim());
+    if (r && r.need_code) { $("#cw").hidden = false; $("#c").focus(); if (r.error) toast(r.error); return; }
+    boot(); } catch (e) { loginView(e.message); } });
+}
+function shell(title, kicker, body, back) {
+  const f = S.feed || { counts: {} }, total = (f.items || []).length;
+  $("#app").innerHTML = `<div class="top">${back ? `<button class="ib" id="back" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>` : ""}
+    <div style="flex:1;min-width:0"><div class="k">${esc(kicker)}</div><h1>${esc(title)}</h1></div>
+    ${back ? "" : `<button class="duty" id="duty" style="background:${S.duty ? "var(--ok)" : "#5A6782"}">${S.duty ? "● On duty" : "Off duty"}</button>`}</div>
+    <main id="main">${body}</main>
+    <nav>${AREAS.map(([k, l, d]) => { const n = k === "now" ? total : f.counts[k] || 0; return `<button data-tab="${k}" class="${S.tab === k && !S.open ? "on" : ""}" aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}${n && k !== "now" ? `<span class="n">${n}</span>` : ""}</button>`; }).join("")}</nav>`;
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; S.open = null; history.replaceState(null, "", location.pathname); render(); });
+  if ($("#back")) $("#back").onclick = () => { S.open = null; S.item = null; history.replaceState(null, "", location.pathname); render(); refresh(true); };
+  if ($("#duty")) $("#duty").onclick = () => { S.duty = !S.duty; try { localStorage.setItem("ops_duty", S.duty ? "1" : "0"); } catch (e) {} if (NATIVE && NATIVE.setDuty) try { NATIVE.setDuty(S.duty); } catch (e) {} toast(S.duty ? "On duty: urgent items ring this phone" : "Off duty: no ringing, only the badge"); render(); };
+}
+const row = i => `<button class="it" data-open="${i.kind}|${esc(i.id)}"><span class="dot" style="background:${dotOf(i)}"></span><span style="flex:1;min-width:0"><span class="m">${esc(KIND_LABEL[i.kind])}${i.tag && i.tag !== KIND_LABEL[i.kind] ? " · " + esc(i.tag) : ""} · ${waitTxt(i.wait_min)}</span><br><span class="t">${esc(i.title)}</span><br><span class="s">${esc(i.sub)}</span>${i.summary ? `<br><span class="chip ${i.summary.hard ? "c-fail" : i.summary.fail || i.summary.warn ? "c-warn" : "c-pass"}" style="margin-top:4px">${esc(sumTxt(i.summary))}</span>` : ""}</span></button>`;
+function render() {
+  if (S.open) return renderItem();
+  const f = S.feed; if (!f) return shell("Loading…", "Absel Ops", "");
+  const items = f.items || [], kicker = "Absel Ops · " + (f.user ? f.user.name : "");
+  if (S.tab === "now") {
+    const tiles = [["chat", "Chat waiting"], ["risk", "Risk"], ["kyc", "KYC & accounts"], ["bonus", "Bonus"], ["money", "Money"]].map(([k, l]) => `<button class="tile" data-tab2="${k}"><span>${l}</span><b style="color:${(f.counts[k] || 0) ? (k === "chat" || k === "risk" ? "var(--red)" : "var(--ink)") : "#9AA4B8"}">${f.counts[k] || 0}</b></button>`).join("");
+    shell("Waiting for you", kicker, `<div class="tiles">${tiles}</div><div class="lab">Do next · urgent first, then oldest</div>${items.map(row).join("") || `<div class="empty"><b>All clear</b>Nothing is waiting. Urgent items ring this phone.</div>`}`);
+  } else {
+    let list = items.filter(i => AREA_OF[i.kind] === S.tab), seg = "";
+    if (S.tab === "kyc") { const nk = list.filter(i => i.kind === "kyc").length, na = list.length - nk; seg = `<div class="seg"><button data-seg="kyc" class="${S.seg === "kyc" ? "on" : ""}">KYC documents · ${nk}</button><button data-seg="account" class="${S.seg === "account" ? "on" : ""}">Account opening · ${na}</button></div>`; list = list.filter(i => i.kind === S.seg); }
+    const T = { chat: "Chats", kyc: "KYC & accounts", risk: "Risk alerts", bonus: "Bonus claims", money: "Money" };
+    shell(T[S.tab], kicker, seg + (list.map(row).join("") || `<div class="empty"><b>Nothing waiting here</b>New items appear at the top.</div>`));
+  }
+  document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { const [k, id] = b.dataset.open.split("|"); openItem(k, id); });
+  document.querySelectorAll("[data-tab2]").forEach(b => b.onclick = () => { S.tab = b.dataset.tab2; render(); });
+  document.querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { S.seg = b.dataset.seg; render(); });
+}
+async function openItem(kind, id) {
+  S.open = { kind, id }; S.item = null; S.draft = {}; shell("Loading…", KIND_LABEL[kind] || "", "", true);
+  history.replaceState(null, "", "#open-" + kind + "-" + encodeURIComponent(id));
+  try { S.item = await API.call("opsItem", kind, id); renderItem(); }
+  catch (e) { toast(e.message); S.open = null; history.replaceState(null, "", location.pathname); refresh(); }
+}
+function checksHtml(cs) {
+  if (!cs || !cs.length) return "";
+  const hard = cs.filter(c => c.hard), soft = cs.filter(c => !c.hard && (c.status === "fail" || c.status === "warn")), man = cs.filter(c => c.status === "manual");
+  const head = hard.length ? `<div class="banner b-bad">✗ Can't approve: ${hard.length} rule${hard.length > 1 ? "s" : ""} not met</div>` : soft.length ? `<div class="banner b-warn">! ${soft.length} thing${soft.length > 1 ? "s" : ""} to look at before approving</div>` : `<div class="banner b-ok">✓ All checks pass${man.length ? " · tick what you checked yourself" : ""}</div>`;
+  return head + `<div class="card"><div class="lab" style="margin:0">Checks (computed now)</div>${cs.map(c => c.status === "manual"
+    ? `<div class="ck"><label><input type="checkbox" data-man="${esc(c.id)}" ${S.draft["m_" + c.id] ? "checked" : ""}><span>${esc(c.label)}<small>You check this yourself${c.detail ? " · " + esc(c.detail) : ""}</small></span></label></div>`
+    : `<div class="ck"><span class="chip c-${c.status}">${MARK[c.status]}</span><span>${esc(c.label)}${c.hard ? ' <span class="chip c-fail">blocks</span>' : ""}${c.detail ? `<small>${esc(c.detail)}</small>` : ""}</span></div>`).join("")}</div>`;
+}
+function renderItem() {
+  const it = S.item; if (!it) return;
+  const cs = it.checks || [], soft = cs.filter(c => !c.hard && (c.status === "fail" || c.status === "warn")), hard = cs.some(c => c.hard);
+  let body = "";
+  if (it.kind === "risk") body += `<div><span class="chip ${it.sev === "High" ? "c-fail" : "c-warn"}">${esc(it.sev)}</span></div><div style="color:var(--soft)">${esc(it.explain)}</div>
+    <div class="card" style="background:#FFF8E6;border-color:#F2DDA5"><div class="lab" style="margin:0">Evidence</div>${(it.evidence || []).map(e => `<div>${esc(e)}</div>`).join("")}</div>
+    <div class="card" style="background:#EEF2FA;border-color:#D5DEEE"><div class="lab" style="margin:0">Suggested next step</div><div>${esc(it.next)}</div></div>${(it.open_withdrawals || []).length ? `<div class="banner b-warn">Open withdrawals: ${esc(it.open_withdrawals.join(", "))}</div>` : ""}`;
+  if (it.kind === "chat") body += `<div style="display:flex;flex-direction:column;gap:7px">${(it.messages || []).map(m => `<div class="msg ${m.mine ? "me" : "them"}"><small>${esc(m.who)}</small>${esc(m.text)}</div>`).join("")}</div>
+    <div class="chips">${["Checking it now, 2 minutes please", "Done, please refresh MT5", "Please send the payment screenshot"].map(t => `<button data-quick="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
+  if (it.kind === "kyc") body += `<div class="docs">${(it.docs || []).map(d => `<button class="doc" data-doc="${esc(d.id)}"><img alt="" data-thumb="${esc(d.id)}">${esc(d.kind)}</button>`).join("") || '<div class="empty">No documents</div>'}</div>`;
+  body += checksHtml(cs);
+  if ((it.facts || []).length) body += `<div class="card">${it.facts.map(([k, v]) => `<div class="fact"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
+  // inputs the actions need
+  const needs = new Set((it.actions || []).flatMap(a => a.needs || []));
+  if (it.kind === "deposit") body += `<label class="lab">Amount received ($)<input type="number" step="0.01" id="f_amount" value="${esc(S.draft.amount != null ? S.draft.amount : (it.prefill || {}).amount)}"></label><label class="lab">Payment reference (UTR)<input type="text" id="f_reference" value="${esc(S.draft.reference != null ? S.draft.reference : (it.prefill || {}).reference)}"></label>`;
+  if (needs.has("reason")) body += `${it.reasons ? `<div class="lab">Reason (for reject / ask new)</div><div class="chips">${it.reasons.map(r => `<button data-reason="${esc(r)}" class="${S.draft.reason === r ? "on" : ""}">${esc(r)}</button>`).join("")}</div>` : ""}<textarea id="f_reason" rows="2" placeholder="Reason, if you reject (the client is told)">${esc(S.draft.reason || "")}</textarea>`;
+  if (needs.has("note")) body += `<label class="lab">Your note (needed)<textarea id="f_note" rows="2" placeholder="What did you check?">${esc(S.draft.note || "")}</textarea></label><label class="lab">When confirming, also<select id="f_then"><option value="">Nothing else</option><option value="reject_withdrawal">Reject the open withdrawal</option><option value="block_client">Block the client area</option><option value="tell_owner">Tell the account manager</option></select></label>`;
+  if (needs.has("text")) body += `<textarea id="f_text" rows="3" placeholder="Type a reply…">${esc(S.draft.text || "")}</textarea>`;
+  if (soft.length && !hard) body += `<label class="lab">Why you approve anyway (needed, saved in the log)<textarea id="f_override" rows="2" placeholder="e.g. Called the client: brothers share one phone">${esc(S.draft.override || "")}</textarea></label>`;
+  body += `<div class="btns">${(it.actions || []).map(a => `<button class="btn ${a.positive ? "pos" : a.danger ? "dan" : a.id === "reply" ? "pri" : ""}" data-act="${a.id}" ${a.positive && hard ? "disabled" : ""}>${esc(a.label)}</button>`).join("")}</div>`;
+  shell(it.title, `${KIND_LABEL[it.kind]} · waiting ${waitTxt(it.wait_min)}`, body, true);
+  const keep = () => { ["amount", "reference", "reason", "note", "text", "override"].forEach(k => { const el = $("#f_" + k); if (el) S.draft[k] = el.value; }); document.querySelectorAll("[data-man]").forEach(c => S.draft["m_" + c.dataset.man] = c.checked); };
+  document.querySelectorAll("#main input, #main textarea").forEach(el => el.addEventListener("input", keep));
+  document.querySelectorAll("[data-man]").forEach(c => c.addEventListener("change", keep));
+  document.querySelectorAll("[data-reason]").forEach(b => b.onclick = () => { keep(); S.draft.reason = b.dataset.reason; renderItem(); });
+  document.querySelectorAll("[data-quick]").forEach(b => b.onclick = () => { keep(); S.draft.text = b.dataset.quick; renderItem(); });
+  document.querySelectorAll("[data-thumb]").forEach(img => API.call("getClientFile", img.dataset.thumb).then(f => { if (/^data:image\//.test(f.data)) img.src = f.data; else img.alt = "PDF"; }).catch(() => {}));
+  document.querySelectorAll("[data-doc]").forEach(b => b.onclick = () => API.call("getClientFile", b.dataset.doc).then(f => {
+    if (!/^data:image\//.test(f.data)) return toast("PDF: open it in the back office on a computer");
+    $("#main").insertAdjacentHTML("afterbegin", `<div class="card" id="zoom"><img class="big" src="${esc(f.data)}" alt="${esc(f.name)}"><button class="btn" id="zx">Close</button></div>`); $("#zx").onclick = () => $("#zoom").remove(); $("#main").scrollTop = 0; }).catch(e => toast(e.message)));
+  document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act));
+}
+async function act(action) {
+  if (S.busy) return; const it = S.item, a = (it.actions || []).find(x => x.id === action) || {};
+  ["amount", "reference", "reason", "note", "text", "override"].forEach(k => { const el = $("#f_" + k); if (el) S.draft[k] = el.value; });
+  const man = (it.checks || []).filter(c => c.status === "manual").map(c => c.id), ticked = man.filter(id => S.draft["m_" + id]);
+  const d = { reason: (S.draft.reason || "").trim(), note: (S.draft.note || "").trim(), text: (S.draft.text || "").trim(), override: (S.draft.override || "").trim(), amount: S.draft.amount, reference: (S.draft.reference || "").trim(), then: $("#f_then") ? $("#f_then").value : "", manual_ok: ticked };
+  if ((a.needs || []).includes("reason") && !d.reason) return toast("Write or pick the reason first");
+  if ((a.needs || []).includes("note") && d.note.length < 3) return toast("Write a short note first");
+  if ((a.needs || []).includes("text") && !d.text) return toast("Type a reply first");
+  if (a.positive && ticked.length < man.length) return toast("Tick what you checked yourself first");
+  S.busy = true; document.querySelectorAll("[data-act]").forEach(b => b.disabled = true);
+  try {
+    await API.call("opsAct", it.kind, it.id, action, d);
+    toast({ approved: "KYC approved · client told", approve: "Approved · logged", complete: "Deposit confirmed", reject: "Rejected · client told", rejected: "Rejected · client told", resubmit: "Asked for new documents", confirm: "Risk confirmed · logged", dismiss: "Dismissed · logged", reply: "Sent", handback: "Back with the AI" }[action] || "Done");
+    if (action === "reply") { S.draft.text = ""; return openItem(it.kind, it.id); }
+    S.open = null; S.item = null; history.replaceState(null, "", location.pathname); await refresh();
+  } catch (e) { toast(e.message, 6000); if (e.auth) return loginView(); try { S.item = await API.call("opsItem", it.kind, it.id); } catch (x) {} renderItem(); }
+  finally { S.busy = false; }
+}
+boot();
+}
+</script>
+</body>
+</html>

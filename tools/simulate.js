@@ -150,6 +150,7 @@ function journeyStep(u, id) {
   const d = l.demo || {};
   if (!d.given_at && ["contacted", "qualified"].includes(l.stage) && chance(0.35)) crm.setDemo(u, id, "give", { login: String(9000000 + Math.floor(rnd() * 900000)), server: "AbselMarkets-Demo" });
   else if (d.given_at && !d.first_trade_at && chance(0.6)) crm.setDemo(u, id, chance(0.5) ? "active" : "traded");
+  if (l.stage === "kyc" && ((l.checklist || {}).kyc_approved || {}).by !== ADMIN.id) { l.checklist = Object.assign({}, l.checklist, { kyc_approved: { at: new Date(T).toISOString(), by: ADMIN.id } }); store.put("leads", l); } // compliance approved the documents (the $100 rule needs that, not just the stage)
   if (l.stage === "kyc" && !l.bonus_status && chance(0.18) && crm.bonusEligibility(u, id).ok) crm.requestBonus(u, id, { terms_accepted: true });
   const b = store.all("bonuses").find(x => x.lead_id === id && ["credited", "traded"].includes(x.status));
   if (b && chance(0.7)) {
@@ -174,7 +175,8 @@ for (let h = 0; h < days * 24; h++) {
   }
   // sales manager verifies deposits at 12:00 and 18:00, reviews a few calls in the evening
   if ((localHour === 12 || localHour === 18) && dow !== 0) { T = hourStart + 20 * 60000; crm.listDeposits(MGR, { status: "pending" }).forEach(d => chance(0.95) ? crm.verifyDeposit(MGR, d.id, true) : crm.verifyDeposit(MGR, d.id, false, "Proof doesn't show the transaction reference"));
-    crm.listBonuses(MGR, { status: "requested" }).forEach(b => chance(0.9) ? crm.decideBonus(MGR, b.id, true, { account_id: b.account_id || String(52000000 + Math.floor(rnd() * 900000)) }) : crm.decideBonus(MGR, b.id, false, { reason: "Same household as an existing client" }));
+    crm.listBonuses(MGR, { status: "requested" }).forEach(b => { if (!crm.bonusEligibility(MGR, b.lead_id, b.id).ok) return crm.decideBonus(MGR, b.id, false, { reason: "Not eligible any more" }); // re-checked at approval (Dec 28)
+      chance(0.9) ? crm.decideBonus(MGR, b.id, true, { account_id: b.account_id || String(52000000 + Math.floor(rnd() * 900000)) }) : crm.decideBonus(MGR, b.id, false, { reason: "Same household as an existing client" }); });
     crm.listBonuses(MGR, { status: "withdrawals" }).forEach(b => b.withdrawals.filter(w => w.status === "requested").forEach(w => crm.decideBonusWithdrawal(MGR, b.id, w.id, true))); }
   if (localHour === 19 && dow !== 0) { T = hourStart + 10 * 60000; crm.listCallsForReview(MGR, {}).rows.slice(0, 3).forEach(c => crm.saveReview(MGR, { activity_id: c.activity_id, scores: Object.fromEntries(["opening", "discovery", "product", "objections", "close", "tone"].map(k => [k, 2 + Math.floor(rnd() * 4)])), compliance_ok: chance(0.96), strengths: pick(["Good rapport", "Clear explanation of the licence", "Strong close"]), improve: pick(["Ask about capital earlier", "Book a fixed callback time", "Mention risk warning"]) })); }
   // marketing logs yesterday's ad spend every morning

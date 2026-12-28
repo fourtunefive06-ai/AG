@@ -246,6 +246,9 @@ function serveStatic(req, res, pathname) {
     return serveFile(req, res, file, { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src https: data: blob:; frame-src blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
   }
   if (rel.startsWith("/crm/")) return send(res, 404, "Not found"); // hide the default path when CRM_PATH is customised
+  // Ops phone app (Dec 28): the phone screens at a neutral address, so the app never carries the back office's path
+  if (rel === "/ops") return send(res, 301, "", { Location: "/ops/" });
+  if (rel === "/ops/" || rel === "/ops/api.js") return serveFile(req, res, path.join(PUBLIC, "crm", rel === "/ops/" ? "m.html" : "api.js"), { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
   if (rel === "/portal") return send(res, 301, "", { Location: "/portal/" });
   if (rel === "/partners" || rel === "/partners/") return send(res, 301, "", { Location: "/#partners" });
   if (rel === "/start" || rel === "/start/") return serveFile(req, res, path.join(PUBLIC, "start.html"), { "Cache-Control": "no-cache" });
@@ -324,6 +327,28 @@ const RPC = {
 };
 // Actions that call out to other systems (async, outside the database transaction)
 const ASYNC_RPC = {
+  // Ops phone app (Dec 28): the feed, one item, and actions. Every approval runs the checks again first (crm.opsGate),
+  // then goes through the same handler as the back office, so the rules and the logs are the same.
+  opsFeed: u => crm.opsFeed(u), opsPing: u => crm.opsPing(u), opsItem: (u, kind, id) => crm.opsItem(u, kind, id),
+  async opsAct(u, kind, id, action, d) {
+    d = d && typeof d === "object" ? d : {};
+    const g = store.transaction(() => crm.opsGate(u, kind, id, String(action || ""), d));
+    const via = "Ops app" + (g.override ? " · approved with: " + g.override : "");
+    if (kind === "chat" && action === "reply") return store.transaction(() => { const ch = store.get("chats", id); if (!ch || ch.assigned_to !== u.id || ch.status !== "open") crm.chatTake(u, id); return crm.chatReply(u, id, d.text); });
+    if (kind === "chat" && action === "handback") return store.transaction(() => crm.chatHandBack(u, id));
+    if (kind === "kyc" && ["approved", "rejected", "resubmit"].includes(action)) return ASYNC_RPC.decideKyc(u, id, action, d.reason || "");
+    if (kind === "account" && action === "approve") return ASYNC_RPC.mt5CreateAccount(u, id, { confirm_duplicate: !!g.override });
+    if (kind === "account" && action === "reject") return store.transaction(() => crm.rejectAccount(u, id, d.reason));
+    if (kind === "risk" && ["confirm", "dismiss"].includes(action)) return ASYNC_RPC.reviewRisk(u, id, { action, note: d.note, then: d.then || "" });
+    if (kind === "bonus" && action === "approve") { const r = await ASYNC_RPC.approveBonusClaims(u, [id]); if (r.skipped && r.skipped.length) throw new CrmError("Not approved: " + r.skipped[0].why + "."); if (r.failed.length) throw new CrmError("MT5 didn't take the credit: " + r.failed[0].error); return r; }
+    if (kind === "bonus" && action === "reject") return store.transaction(() => crm.rejectBonusClaim(u, id, d.reason));
+    if (kind === "withdrawal" && action === "approve") return ASYNC_RPC.decidePayment(u, id, "approve", { risk_reason: g.override || "" });
+    if ((kind === "withdrawal" || kind === "deposit") && action === "reject") return ASYNC_RPC.decidePayment(u, id, "reject", { reason: d.reason });
+    if (kind === "deposit" && action === "complete") return ASYNC_RPC.decidePayment(u, id, "complete", { amount: d.amount, reference: d.reference, note: via });
+    if (kind === "money" && action === "approve") return ASYNC_RPC.mt5MoneyApprove(u, id);
+    if (kind === "money" && action === "reject") return store.transaction(() => crm.mt5MoneyReject(u, id, d.reason));
+    throw new CrmError("Unknown action.");
+  },
   // Risk Centre
   listRisk: (u, f) => crm.listRisk(u, f), getRiskAlert: (u, id) => crm.getRiskAlert(u, id), clientRisk: (u, id) => crm.clientRisk(u, id), riskTrial: u => crm.riskTrial(u),
   async reviewRisk(u, id, d) { const r = store.transaction(() => crm.reviewRisk(u, id, d)); drainQueue(); return r; },

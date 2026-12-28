@@ -1,0 +1,67 @@
+name: Ops app (Android)
+# Builds the Absel Ops APK when android/ changes, and publishes it as a GitHub release (pre-release).
+# Signing: set the repository secret OPS_KEY_PASS (any long password you keep). The first build with it creates the app's
+# signing key and stores it here encrypted with that password (android/ops-key.p12.enc), so every later build can update
+# the installed app. Without the secret, a throwaway key is used: then uninstall the old app before installing a new build.
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android-ops.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Signing key
+        env:
+          SECRET_PASS: ${{ secrets.OPS_KEY_PASS }}
+        run: |
+          set -e
+          KS="$RUNNER_TEMP/ops-key.p12"
+          if [ -n "$SECRET_PASS" ] && [ -f android/ops-key.p12.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SECRET_PASS -in android/ops-key.p12.enc -out "$KS"
+            PASS="$SECRET_PASS"; echo "SIGNING=stable" >> "$GITHUB_ENV"
+          elif [ -n "$SECRET_PASS" ]; then
+            keytool -genkeypair -storetype PKCS12 -keystore "$KS" -storepass "$SECRET_PASS" -keypass "$SECRET_PASS" -alias absel-ops -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Absel Global Ops, O=Absel Global, C=AE"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SECRET_PASS -in "$KS" -out android/ops-key.p12.enc
+            git config user.name "ops-app-build"; git config user.email "ops-app-build@users.noreply.github.com"
+            git add android/ops-key.p12.enc && git commit -m "Ops app: signing key (encrypted with the OPS_KEY_PASS secret) [skip ci]" && git push
+            PASS="$SECRET_PASS"; echo "SIGNING=stable" >> "$GITHUB_ENV"
+          else
+            PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -storetype PKCS12 -keystore "$KS" -storepass "$PASS" -keypass "$PASS" -alias absel-ops -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Absel Ops test build"
+            echo "SIGNING=throwaway" >> "$GITHUB_ENV"
+          fi
+          echo "::add-mask::$PASS"
+          echo "OPS_KEYSTORE=$KS" >> "$GITHUB_ENV"
+          echo "OPS_KEY_PASS=$PASS" >> "$GITHUB_ENV"
+      - name: Build APK
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleRelease --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+      - name: Publish release
+        run: |
+          set -e
+          VER=$(grep -oP 'appVersionName = "\K[^"]+' android/app/build.gradle)
+          CODE=$(grep -oP 'appVersionCode = \K\d+' android/app/build.gradle)
+          cp android/app/build/outputs/apk/release/app-release.apk "AbselOps-$VER.apk"
+          sha256sum "AbselOps-$VER.apk" > "AbselOps-$VER.apk.sha256"
+          NOTE="Absel Ops $VER (build $CODE). Signing: $SIGNING."
+          [ "$SIGNING" = "throwaway" ] && NOTE="$NOTE Test key: uninstall the previous build before installing this one. Set the OPS_KEY_PASS secret for updates in place."
+          gh release create "ops-app-v$VER-b$GITHUB_RUN_NUMBER" "AbselOps-$VER.apk" "AbselOps-$VER.apk.sha256" --prerelease --title "Absel Ops $VER (build $GITHUB_RUN_NUMBER)" --notes "$NOTE" --target "$GITHUB_SHA"
+      - name: Publish the build log when it fails
+        if: failure()
+        run: |
+          [ -f build.log ] || echo "No build log (failed before the build)" > build.log
+          tail -c 200000 build.log > build-failed.log
+          gh release create "ops-app-failed-b$GITHUB_RUN_NUMBER" build-failed.log --prerelease --title "Ops app build $GITHUB_RUN_NUMBER failed" --notes "Build log attached." --target "$GITHUB_SHA"

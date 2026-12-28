@@ -1,0 +1,38 @@
+plugins { id "com.android.application" }
+
+// Version: change both for every release (versionCode must always go up)
+def appVersionCode = 1
+def appVersionName = "1.0.0"
+def serverUrl = System.getenv("OPS_SERVER_URL") ?: "https://abselglobal.com/ops/"
+
+android {
+    namespace "com.abselglobal.ops"
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.abselglobal.ops"
+        minSdk 26
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersionName
+        buildConfigField "String", "SERVER_URL", "\"${serverUrl}\""
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            def ks = System.getenv("OPS_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("OPS_KEY_PASS")
+                keyAlias "absel-ops"
+                keyPassword System.getenv("OPS_KEY_PASS")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
