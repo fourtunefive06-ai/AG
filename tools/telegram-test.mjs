@@ -89,7 +89,7 @@ const calls = []; let blocked = new Set([4242]);
 const mock = http.createServer((req, res) => { let b = ""; req.on("data", c => b += c); req.on("end", () => {
   const m = req.url.split("/").pop(), p = b ? JSON.parse(b) : {}; calls.push({ m, p, token: req.url.split("/")[1] });
   const R = { getMe: { id: 999, is_bot: true, first_name: "Forex Bonus Club", username: "absel_test_bot" }, getChat: { id: -100123, type: "channel", title: "Forex Bonus Club" },
-    getChatMember: { status: "administrator", can_invite_users: true, can_post_messages: true }, setWebhook: true, setMyCommands: true, deleteWebhook: true,
+    getChatMember: { status: "administrator", can_invite_users: true, can_post_messages: true }, setWebhook: true, setMyCommands: true, deleteWebhook: true, getMyDescription: { description: "" }, getMyShortDescription: { short_description: "" }, setMyDescription: true, setMyShortDescription: true,
     getWebhookInfo: { url: (calls.filter(c => c.m === "setWebhook").pop() || { p: {} }).p.url || "", pending_update_count: 0 }, createChatInviteLink: { invite_link: "https://t.me/+srv111" },
     approveChatJoinRequest: true, pinChatMessage: true, sendMessage: { message_id: 55 } };
   if (m === "sendMessage" && blocked.has(p.chat_id)) { res.writeHead(403); return res.end(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" })); }
@@ -120,7 +120,7 @@ try {
   let r = await rpc("saveTgToken", "not-a-token"); ok(!r.ok && /doesn't look like a bot token/.test(r.error), "token format checked");
   const TOKEN = "1234567890:AAH" + "x".repeat(32);
   r = await rpc("saveTgToken", TOKEN); ok(r.ok && r.result.connected && r.result.checks.every(c => c.ok), "token saved: bot, channel, admin rights and webhook all green [" + JSON.stringify(r.result && r.result.checks.filter(c => !c.ok)) + "]");
-  const wh = calls.filter(c => c.m === "setWebhook").pop(); ok(wh.p.url === "https://abselglobal.test/api/telegram/hook" && wh.p.secret_token && wh.p.secret_token.length >= 32 && wh.p.allowed_updates.includes("chat_join_request"), "webhook set with a secret, join requests included");
+  const wh = calls.filter(c => c.m === "setWebhook").pop(); ok(calls.some(c => c.m === "setMyDescription" && /\$100/.test(c.p.description)) && calls.some(c => c.m === "setMyShortDescription" && c.p.short_description.length <= 120), "bot description and about text filled in (Telegram Ads needs them)"); ok(wh.p.url === "https://abselglobal.test/api/telegram/hook" && wh.p.secret_token && wh.p.secret_token.length >= 32 && wh.p.allowed_updates.includes("chat_join_request"), "webhook set with a secret, join requests included");
   ok(!JSON.stringify(r.result).includes(TOKEN) && r.result.last4 === TOKEN.slice(-4), "the token is never returned, only its last 4 characters");
   const db = fs.readFileSync(DB); ok(!db.includes(Buffer.from(TOKEN)), "the token isn't stored in plain text");
   r = await rpc("tgCampaignCreate", { name: "Ads UAE" }); ok(r.ok && r.result.campaigns.find(c => c.slug === "ads-uae").invite_link === "https://t.me/+srv111", "campaign invite link created in Telegram and shown");

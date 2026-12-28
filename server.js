@@ -1041,6 +1041,11 @@ async function tgConnect(u) {
   const r = tgKeyRec(); if (!r.secret) { r.secret = crypto.randomBytes(24).toString("hex"); store.transaction(() => store.put("mt5_state", r)); }
   await tg.call(t, "setWebhook", { url: siteUrl() + "/api/telegram/hook", secret_token: r.secret, allowed_updates: ["message", "chat_join_request", "my_chat_member"], max_connections: 20 });
   await tg.call(t, "setMyCommands", { commands: [{ command: "start", description: "Get started / claim your bonus" }, { command: "stop", description: "Stop messages" }] }).catch(() => {});
+  // Telegram Ads only promote bots with a description and an "about" text: fill them in when they're empty (never overwrite).
+  const desc = await tg.call(t, "getMyDescription", {}).catch(() => ({}));
+  if (!desc || !desc.description) await tg.call(t, "setMyDescription", { description: "Welcome to Forex Bonus Club by Absel Global.\n\nPress Start to:\n• Claim the $100 welcome bonus on a new live account\n• Open your trading account in a few minutes\n• Get market updates and offers\n• Talk to our support team\n\nTrading forex and gold carries a high risk of loss. Bonus terms apply." }).catch(() => {});
+  const about = await tg.call(t, "getMyShortDescription", {}).catch(() => ({}));
+  if (!about || !about.short_description) await tg.call(t, "setMyShortDescription", { short_description: "Absel Global: claim your $100 forex welcome bonus, open an account and get help from our team." }).catch(() => {});
   store.transaction(() => crm.tgSetBot(u, { bot_id: me.id, bot_username: me.username, bot_name: me.first_name }));
   return tgStatus(u);
 }
