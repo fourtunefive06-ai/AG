@@ -157,7 +157,8 @@ function render() {
   if (S.tab === "now") {
     const tiles = [["chat", "Chat waiting"], ["risk", "Risk"], ["kyc", "KYC & accounts"], ["bonus", "Bonus"], ["money", "Money"]].map(([k, l]) => `<button class="tile" data-tab2="${k}"><span>${l}</span><b style="color:${(f.counts[k] || 0) ? (k === "chat" || k === "risk" ? "var(--red)" : "var(--ink)") : "#9AA4B8"}">${f.counts[k] || 0}</b></button>`).join("");
     const setup = setupCards();
-    shell("Waiting for you", kicker, `${NATIVE ? setup : ""}<div class="tiles">${tiles}</div><div class="lab">Do next · urgent first, then oldest</div>${items.map(row).join("") || `<div class="empty"><b>All clear</b>Nothing is waiting. Urgent items ring this phone.</div>`}${NATIVE ? "" : setup}`);
+    const getApp = !NATIVE && APP && APP.ok ? `<a class="btn pri" href="download" style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none">⬇ Download the Android app · v${esc(APP.version)}</a>` : "";
+    shell("Waiting for you", kicker, `${NATIVE ? setup : getApp}<div class="tiles">${tiles}</div><div class="lab">Do next · urgent first, then oldest</div>${items.map(row).join("") || `<div class="empty"><b>All clear</b>Nothing is waiting. Urgent items ring this phone.</div>`}${NATIVE ? "" : setup}`);
   } else {
     let list = items.filter(i => AREA_OF[i.kind] === S.tab), seg = "";
     const subs = SUBS[S.tab]; let cur = "";
