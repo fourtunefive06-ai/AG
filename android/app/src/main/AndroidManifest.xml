@@ -36,7 +36,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="On-duty alerts for the operations team: checks every 20 seconds for client chats, risk alerts and withdrawals that need action now." />
+                android:value="On-duty alerts for the operations team: keeps a live connection to the back office for client chats, risk alerts and withdrawals that need action now." />
         </service>
 
         <receiver android:name=".BootReceiver" android:exported="false">

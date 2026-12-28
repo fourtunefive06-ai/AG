@@ -110,6 +110,13 @@ try {
   const lr = await fetch(B + "/api/crm/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "boss2", password: "Strong-pass-2026x" }) });
   const ck = (lr.headers.get("set-cookie") || "").split(";")[0];
   const rpc = async (method, ...args) => { const r = await fetch(B + "/api/crm/rpc", { method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "absel-crm", Cookie: ck }, body: JSON.stringify({ method, args }) }); return r.json(); };
+  { // ops app: live wait + download info
+    const w0 = await rpc("opsWait", "", 25000); ok(w0.ok && typeof w0.result.sig === "string" && w0.result.sig.length === 16, "opsWait answers at once without a signature");
+    let t = Date.now(); const w1 = await rpc("opsWait", w0.result.sig, 2000); ok(w1.ok && Date.now() - t >= 1900 && w1.result.sig === w0.result.sig, "opsWait holds the call while nothing changes");
+    t = Date.now(); const w2 = await rpc("opsWait", "different", 20000); ok(w2.ok && Date.now() - t < 1000, "opsWait answers at once when the phone's view is out of date");
+    const ai = await fetch(B + "/ops/app.json"); const aj = await ai.json(); ok(ai.status === 200 && typeof aj.ok === "boolean", "app.json answers without sign-in");
+    const pg = await (await fetch(B + "/ops/")).text(); ok(/Download the app/.test(pg) && /data-fix/.test(pg), "ops page has the download card and the permission card");
+  }
   let r = await rpc("saveTgToken", "not-a-token"); ok(!r.ok && /doesn't look like a bot token/.test(r.error), "token format checked");
   const TOKEN = "1234567890:AAH" + "x".repeat(32);
   r = await rpc("saveTgToken", TOKEN); ok(r.ok && r.result.connected && r.result.checks.every(c => c.ok), "token saved: bot, channel, admin rights and webhook all green [" + JSON.stringify(r.result && r.result.checks.filter(c => !c.ok)) + "]");

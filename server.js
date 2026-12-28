@@ -253,6 +253,8 @@ function serveStatic(req, res, pathname) {
   if (rel.startsWith("/crm/")) return send(res, 404, "Not found"); // hide the default path when CRM_PATH is customised
   // Ops phone app (Dec 28): the phone screens at a neutral address, so the app never carries the back office's path
   if (rel === "/ops") return send(res, 301, "", { Location: "/ops/" });
+  if (rel === "/ops/app.json") return opsAppInfo().then(i => send(res, 200, JSON.stringify(i), { "Content-Type": "application/json", "Cache-Control": "no-store" }));
+  if (rel === "/ops/download") return opsAppInfo().then(i => i.url ? send(res, 302, "", { Location: i.url, "Cache-Control": "no-store" }) : send(res, 404, "The app isn't published yet."));
   if (rel === "/ops/" || rel === "/ops/api.js") return serveFile(req, res, path.join(PUBLIC, "crm", rel === "/ops/" ? "m.html" : "api.js"), { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
   if (rel === "/portal") return send(res, 301, "", { Location: "/portal/" });
   if (rel === "/partners" || rel === "/partners/") return send(res, 301, "", { Location: "/#partners" });
@@ -334,7 +336,7 @@ const RPC = {
 const ASYNC_RPC = {
   // Ops phone app (Dec 28): the feed, one item, and actions. Every approval runs the checks again first (crm.opsGate),
   // then goes through the same handler as the back office, so the rules and the logs are the same.
-  opsFeed: u => crm.opsFeed(u), opsPing: u => crm.opsPing(u), opsItem: (u, kind, id) => crm.opsItem(u, kind, id),
+  opsFeed: u => crm.opsFeed(u), opsPing: u => crm.opsPing(u), opsApp: () => opsAppInfo(), opsItem: (u, kind, id) => crm.opsItem(u, kind, id),
   async opsAct(u, kind, id, action, d) {
     d = d && typeof d === "object" ? d : {};
     const g = store.transaction(() => crm.opsGate(u, kind, id, String(action || ""), d));
@@ -354,6 +356,11 @@ const ASYNC_RPC = {
     if (kind === "money" && action === "approve") return ASYNC_RPC.mt5MoneyApprove(u, id);
     if (kind === "money" && action === "reject") return store.transaction(() => crm.mt5MoneyReject(u, id, d.reason));
     throw new CrmError("Unknown action.");
+  },
+  // The phone waits here until something is added or handled (or ~25 s pass), so alerts arrive within seconds.
+  async opsWait(u, sig, ms) {
+    const until = Date.now() + Math.min(Math.max(Number(ms) || 25000, 1000), 28000);
+    for (;;) { const r = crm.opsPing(u); if (!sig || r.sig !== sig || Date.now() >= until) return r; await new Promise(z => setTimeout(z, 1500)); }
   },
   // Telegram bot (Marketing › Telegram, Settings › Telegram)
   tgView: u => crm.tgView(u), saveTgSettings: (u, d) => store.transaction(() => crm.saveTgSettings(u, d || {})),
@@ -995,6 +1002,22 @@ async function telegramHook(req, res) {
   const up = await readJson(req, 256 * 1024);
   send(res, 200, { ok: true }); // answer Telegram at once; the welcome must go out within its 5-minute window
   try { const acts = store.transaction(() => crm.tgUpdate(up)); await tgRun(acts); } catch (e) { console.error("Telegram update:", e.message); }
+}
+// The Android ops app: newest build published on GitHub (releases "ops-app-v<version>-b<run>"), looked up at most every 10 minutes.
+let opsAppCache = { at: 0, info: null };
+async function opsAppInfo() {
+  if (opsAppCache.info && Date.now() - opsAppCache.at < 600000) return opsAppCache.info;
+  const repo = env("OPS_APP_REPO") || "fourtunefive06-ai/AG";
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=20`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "absel-crm" }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error("GitHub " + r.status);
+    const rel = (await r.json()).find(x => /^ops-app-v/.test(x.tag_name) && (x.assets || []).some(a => /\.apk$/.test(a.name)));
+    if (!rel) throw new Error("no build yet");
+    const apk = rel.assets.find(a => /\.apk$/.test(a.name)), m = /^ops-app-v([\d.]+)-b(\d+)/.exec(rel.tag_name) || [];
+    const code = /\(build (\d+)\)/.exec(rel.body || "");
+    opsAppCache = { at: Date.now(), info: { ok: true, version: m[1] || "", build: Number(m[2]) || 0, code: code ? Number(code[1]) : 0, size_kb: Math.round(apk.size / 1024), published_at: rel.published_at, url: apk.browser_download_url, stable: /Signing: stable/.test(rel.body || "") } };
+  } catch (e) { if (!opsAppCache.info) opsAppCache = { at: Date.now() - 540000, info: { ok: false, error: String(e.message || e) } }; }
+  return opsAppCache.info;
 }
 async function tgStatus(u) {
   const t = tgToken(), c = crm.tgCfg(), out = { connected: !!t, from: process.env.TELEGRAM_BOT_TOKEN ? "env" : t ? "settings" : "", last4: t ? t.slice(-4) : "", bot: c.bot_username ? { username: c.bot_username, name: c.bot_name || "" } : null, channel: c.channel, channel_title: c.channel_title || "", checks: [] };

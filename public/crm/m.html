@@ -53,6 +53,8 @@ nav .n{position:absolute;top:3px;left:50%;margin-left:5px;min-width:17px;height:
 .help{font-size:13px;color:var(--soft);background:#F4F6FA;border-radius:10px;padding:9px 11px;line-height:1.4}
 .who{display:inline-flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px;font-size:12.5px}.who b{font-weight:600}.who .mt{font-family:ui-monospace,Menlo,monospace;background:#EEF2FA;color:#24407A;border-radius:6px;padding:1px 6px}
 .idcard{display:flex;flex-direction:column;gap:6px;background:#EEF2FA;border:1px solid #D5DEEE;border-radius:12px;padding:11px 12px}.idcard .r{display:flex;justify-content:space-between;gap:10px;align-items:center}.idcard span{color:var(--soft);font-size:12.5px}.idcard b{font-size:14.5px;text-align:right;word-break:break-all}.idcard .mt{font-family:ui-monospace,Menlo,monospace;font-size:16px}.idcard button{border:0;background:#fff;border-radius:7px;padding:3px 8px;font-size:12px;margin-left:6px}
+.appcard{background:#fff;border:1px solid var(--line,#E2E7F0);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}.appcard .hd{display:flex;gap:12px;align-items:center}.appcard .ic{width:44px;height:44px;border-radius:11px;background:#14213D;color:#fff;display:grid;place-items:center;font-weight:800}.appcard ol{margin:0;padding-left:18px;color:var(--soft);font-size:13px;line-height:1.5}.appcard small{color:var(--soft)}
+.perm{background:#FFF4E5;border:1px solid #F5D29A;border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:8px}.perm .pr{display:flex;align-items:center;gap:10px;justify-content:space-between}.perm .pr span{font-size:13.5px}.perm .pr small{display:block;color:var(--soft);font-size:12px}.perm button{flex:0 0 auto;border:0;background:#14213D;color:#fff;border-radius:9px;padding:8px 12px;font-weight:600}
 .what{font-size:13px;background:#EAF6EF;border:1px solid #C9E7D4;color:#1F5A3A;border-radius:10px;padding:9px 11px;line-height:1.4}
 </style>
 </head>
@@ -80,6 +82,27 @@ const HELP = {
   bonus: { all: "Bonus claims waiting for approval. Approving puts the credit in the client's MT5 account.", joining: "Joining bonus: given once per person after KYC.", ftd: "FTD bonus: on the client's first deposit.", redeposit: "Deposit bonus: on later deposits." },
   money: { all: "Money waiting for you: withdrawals, deposits, transfers between accounts, and manual credit changes.", withdrawal: "Client wants money out. Check the checks, then approve so it can be paid.", deposit: "Client says they paid. Confirm only when you see it in the bank or UPI.", transfer: "Client wants to move money between their own MT5 accounts. Move it in MT5 Manager, then mark done.", credit: "Manual balance or credit changes waiting for a second approval." },
 };
+let APP = null; // newest Android build (from /ops/app.json)
+fetch("app.json", { cache: "no-store" }).then(r => r.json()).then(j => { APP = j; if (!S.user && $("#appslot")) $("#appslot").innerHTML = appCard(); else if (S.tab === "now" && !S.open && S.feed) render(); }).catch(() => {});
+const verNum = v => String(v || "").split(".").map(Number).reduce((a, n) => a * 1000 + (n || 0), 0);
+function appCard() {
+  if (NATIVE || !APP || !APP.ok) return "";
+  return `<div class="appcard"><div class="hd"><div class="ic">AO</div><div style="flex:1"><b>Absel Ops for Android</b><br><small>Version ${esc(APP.version)} · ${esc(APP.size_kb)} KB · ${esc(String(APP.published_at || "").slice(0, 10))}</small></div></div>
+    <a class="btn pri" href="download" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Download the app (APK)</a>
+    <ol><li>Tap Download and open the file.</li><li>If Android asks, allow <b>Install unknown apps</b> for your browser.</li><li>Open <b>Absel Ops</b>, sign in, and allow notifications. New chats, risk alerts and withdrawals then ring the phone within seconds.</li>${APP.stable ? "" : "<li>Already have an older test build? Uninstall it first.</li>"}</ol></div>`;
+}
+function nativeVer() { try { return NATIVE && NATIVE.version ? String(NATIVE.version()).split(" ")[0] : ""; } catch (e) { return ""; } }
+function perms() { try { return NATIVE && NATIVE.perms ? JSON.parse(NATIVE.perms()) : []; } catch (e) { return []; } }
+function setupCards() {
+  let h = "";
+  const off = perms().filter(p => !p.ok);
+  if (off.length) h += `<div class="perm"><b>⚠ Turn these on so alerts reach you</b>${off.map(p => `<div class="pr"><span>${esc(p.label)}<small>${esc(p.why)}</small></span><button data-fix="${esc(p.id)}">Turn on</button></div>`).join("")}</div>`;
+  const mine = nativeVer();
+  if (mine && APP && APP.ok && verNum(APP.version) > verNum(mine)) h += `<div class="banner b-warn" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>New app version ${esc(APP.version)} (you have ${esc(mine)})</span><a href="${esc(APP.url)}" class="btn pri" style="flex:0 0 auto;text-decoration:none;padding:8px 12px">Update</a></div>`;
+  if (!NATIVE) h += appCard().replace('class="appcard"', 'class="appcard" style="margin-top:6px"');
+  return h;
+}
+window.opsPermsChanged = () => { if (S.user && S.tab === "now" && !S.open) render(); };
 const subOf = i => i.kind === "kyc" || i.kind === "account" ? i.kind : i.group || "";
 const who = i => { const nm = i.kind === "risk" ? i.client : "", bits = []; if (nm) bits.push(`<b>👤 ${esc(nm)}</b>`); if (i.login) bits.push(`<span class="mt">MT5 ${esc(i.login)}</span>`); if (i.email && i.kind !== "chat") bits.push(`<span>${esc(i.email)}</span>`); return bits.length ? `<span class="who">${bits.join("")}</span>` : ""; };
 const MARK = { pass: "✓", fail: "✗", warn: "!", info: "?", manual: "☐" };
@@ -109,7 +132,7 @@ function loginView(err) {
   <label>Username<input type="text" id="u" autocomplete="username" autocapitalize="none" required></label>
   <label>Password<input type="password" id="p" autocomplete="current-password" required></label>
   <label id="cw" hidden>Code from your authenticator app<input type="text" id="c" inputmode="numeric" autocomplete="one-time-code"></label>
-  ${err ? `<div class="banner b-bad">${esc(err)}</div>` : ""}<button class="btn pri" type="submit">Sign in</button></form>`;
+  ${err ? `<div class="banner b-bad">${esc(err)}</div>` : ""}<button class="btn pri" type="submit">Sign in</button></form><div id="appslot" style="padding:0 16px 24px">${appCard()}</div>`;
   $("#lf").addEventListener("submit", async ev => { ev.preventDefault(); try {
     const r = await API.login($("#u").value.trim(), $("#p").value, $("#c").value.trim());
     if (r && r.need_code) { $("#cw").hidden = false; $("#c").focus(); if (r.error) toast(r.error); return; }
@@ -133,7 +156,8 @@ function render() {
   const items = f.items || [], kicker = "Absel Ops · " + (f.user ? f.user.name : "");
   if (S.tab === "now") {
     const tiles = [["chat", "Chat waiting"], ["risk", "Risk"], ["kyc", "KYC & accounts"], ["bonus", "Bonus"], ["money", "Money"]].map(([k, l]) => `<button class="tile" data-tab2="${k}"><span>${l}</span><b style="color:${(f.counts[k] || 0) ? (k === "chat" || k === "risk" ? "var(--red)" : "var(--ink)") : "#9AA4B8"}">${f.counts[k] || 0}</b></button>`).join("");
-    shell("Waiting for you", kicker, `<div class="tiles">${tiles}</div><div class="lab">Do next · urgent first, then oldest</div>${items.map(row).join("") || `<div class="empty"><b>All clear</b>Nothing is waiting. Urgent items ring this phone.</div>`}`);
+    const setup = setupCards();
+    shell("Waiting for you", kicker, `${NATIVE ? setup : ""}<div class="tiles">${tiles}</div><div class="lab">Do next · urgent first, then oldest</div>${items.map(row).join("") || `<div class="empty"><b>All clear</b>Nothing is waiting. Urgent items ring this phone.</div>`}${NATIVE ? "" : setup}`);
   } else {
     let list = items.filter(i => AREA_OF[i.kind] === S.tab), seg = "";
     const subs = SUBS[S.tab]; let cur = "";
@@ -144,6 +168,7 @@ function render() {
   }
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { const [k, id] = b.dataset.open.split("|"); openItem(k, id); });
   document.querySelectorAll("[data-tab2]").forEach(b => b.onclick = () => { S.tab = b.dataset.tab2; render(); });
+  document.querySelectorAll("[data-fix]").forEach(b => b.onclick = () => { try { NATIVE.fixPerm(b.dataset.fix); } catch (e) {} });
   document.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { S.sub[S.tab] = b.dataset.sub; render(); });
 }
 async function openItem(kind, id) {

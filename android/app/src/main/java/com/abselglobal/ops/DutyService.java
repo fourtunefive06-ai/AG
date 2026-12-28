@@ -20,16 +20,18 @@ import java.util.Iterator;
 import java.util.Set;
 
 /**
- * While the person is signed in and on duty: asks the server every 20 seconds what is waiting (opsPing).
+ * While the person is signed in and on duty: keeps one call open to the server (opsWait), which answers as soon as
+ * anything is added or handled (or after ~25 s), so new items ring within a few seconds.
  * Urgent items (High risk, client waiting in chat, withdrawal with a risk alert) ring with the alert sound and ring again
  * every 3 minutes while nobody has handled them (at most 5 times). Everything else is one quiet summary, at most every 15 minutes.
  */
 public class DutyService extends Service {
-    static final long EVERY_MS = 20_000, RING_AGAIN_MS = 180_000, QUIET_EVERY_MS = 900_000;
+    static final long EVERY_MS = 20_000, AGAIN_MS = 400, RING_AGAIN_MS = 180_000, QUIET_EVERY_MS = 900_000;
     static final int MAX_RINGS = 5;
     private HandlerThread thread;
     private Handler handler;
     private int fails = 0;
+    private String sig = "";
 
     static void sync(Context c) {
         Intent i = new Intent(c, DutyService.class);
@@ -78,12 +80,16 @@ public class DutyService extends Service {
     private void tick() {
         if (!Ops.signedIn(this) || !Ops.onDuty(this)) { stopSelf(); return; }
         PowerManager.WakeLock wl = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "absel:ops");
-        wl.acquire(30_000);
+        wl.acquire(45_000);
+        long next = EVERY_MS;
         try {
-            JSONObject r = new JSONObject(Ops.rpc("opsPing"));
+            JSONObject r = new JSONObject(Ops.rpc("opsWait", "[" + JSONObject.quote(sig) + ",25000]", 40_000));
             if (!r.optBoolean("ok")) throw new Exception(r.optString("error"));
-            handle(r.getJSONObject("result"));
+            JSONObject res = r.getJSONObject("result");
+            handle(res);
+            sig = res.optString("sig", "");
             fails = 0;
+            next = AGAIN_MS;
         } catch (Ops.HttpError e) {
             if (e.code == 401) { signedOut(); return; }
             failed();
@@ -92,7 +98,7 @@ public class DutyService extends Service {
         } finally {
             if (wl.isHeld()) wl.release();
         }
-        handler.postDelayed(this::tick, EVERY_MS);
+        handler.postDelayed(this::tick, next);
     }
 
     private void failed() {
@@ -164,7 +170,7 @@ public class DutyService extends Service {
         }
         Ops.prefs(this).edit().putString("seen", seen.toString()).putInt("quiet_n", quiet).apply();
         int total = res.optInt("total");
-        goForeground(total == 0 ? "All clear · checking every 20 s" : total + " waiting · " + (urgent != null ? urgent.length() : 0) + " urgent");
+        goForeground(total == 0 ? "All clear · live, new items ring at once" : total + " waiting · " + (urgent != null ? urgent.length() : 0) + " urgent");
     }
 
     private static String label(String kind) {

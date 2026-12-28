@@ -65,18 +65,21 @@ final class Ops {
     }
 
     /** POST /api/crm/rpc with the WebView's sign-in cookie. Returns the JSON text, or throws (code 401 = signed out). */
-    static String rpc(String method) throws Exception {
+    static String rpc(String method) throws Exception { return rpc(method, "[]", 20000); }
+
+    /** args is a JSON array text; readMs is how long the server may hold the call (opsWait holds it up to ~25 s). */
+    static String rpc(String method, String args, int readMs) throws Exception {
         URL url = new URL(origin() + "/api/crm/rpc");
         HttpURLConnection h = (HttpURLConnection) url.openConnection();
         h.setConnectTimeout(15000);
-        h.setReadTimeout(20000);
+        h.setReadTimeout(readMs);
         h.setRequestMethod("POST");
         h.setDoOutput(true);
         h.setRequestProperty("Content-Type", "application/json");
         h.setRequestProperty("X-Requested-With", "absel-crm");
         String ck = CookieManager.getInstance().getCookie(origin());
         if (ck != null) h.setRequestProperty("Cookie", ck);
-        byte[] body = ("{\"method\":\"" + method + "\",\"args\":[]}").getBytes(StandardCharsets.UTF_8);
+        byte[] body = ("{\"method\":\"" + method + "\",\"args\":" + args + "}").getBytes(StandardCharsets.UTF_8);
         try (OutputStream os = h.getOutputStream()) { os.write(body); }
         int code = h.getResponseCode();
         if (code == 401) throw new HttpError(401);
