@@ -113,6 +113,9 @@ async function boot() {
     catch (e) { console.error("✖ " + e.message); process.exit(1); }
     console.log(`✔ Admin user "${u}" created. It must choose a new password at first sign-in. Remove ADMIN_PASSWORD from .env now.`);
   }
+  // STANDBY=1: a copy for testing a new server. Nothing runs by itself and nothing is sent (no emails, WhatsApp,
+  // Telegram, MT5 sync or scheduled jobs), so it can't double anything the live server does.
+  if (STANDBY) { console.log("⏸ STANDBY: background jobs and sending are off (test copy)."); return listen(); }
   // Re-queue anything left unsent by a previous run
   store.all("messages").filter(m => m.status === "queued").sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(m => sendQueue.push(m));
 
@@ -131,7 +134,9 @@ for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, async () => { if (store
 function sendBranded(to, msg) { const subject = msg.subject || "(no subject)", r = renderEmail(Object.assign({}, msg, { subject }), crm.getSettings()); return channels.sendEmail(to, subject, r.text, r.html); }
 let sending = false, resumeTimer = null;
 const PAUSE_MIN = { limit: 60, account: 60, blocked: 15 }; // how long email waits after the provider refuses
+const STANDBY = process.env.STANDBY === "1";
 async function drainQueue() {
+  if (STANDBY) return;
   if (sending) return; sending = true;
   try {
     for (;;) {
