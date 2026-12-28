@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risk Academy</title>
+<meta name="claude:search" content="A Gujarati training hub for an operations team learning a broker back office's risk alert system. Each alert rule gets a short video episode, a one-page cheat card and a quick quiz, with progress kept per viewer. Looks like a course player with an episode library grouped by topic.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;800&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F3F5F9,#0F1626);--card:light-dark(#fff,#18223A);--ink:light-dark(#14213D,#E8EDF6);--soft:light-dark(#4A5672,#A9B5CC);--line:light-dark(#DFE5EF,#2A3652);--navy:#14213D;--red:#D7263D;--hi:light-dark(#FCE3E6,#4A1520);--hiT:light-dark(#B3132A,#FF8A98);--md:light-dark(#FDEFD6,#3E2C0D);--mdT:light-dark(#8A5200,#F5BE62);--wt:light-dark(#E4EAF5,#22304E);--wtT:light-dark(#1D3558,#B9C8E6);--ok:light-dark(#DDF3E7,#123524);--okT:light-dark(#137A47,#6FD69F)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Noto Sans Gujarati","Inter",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.2;margin:0}button{font:inherit;color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.pill{display:inline-block;border-radius:8px;padding:1px 10px;font-size:14px;font-weight:600;white-space:nowrap}
+.High{background:var(--hi);color:var(--hiT)}.Medium{background:var(--md);color:var(--mdT)}.Watch{background:var(--wt);color:var(--wtT)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--navy);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end;justify-content:space-between;padding-top:34px;padding-bottom:30px}
+header small{color:#AFC0DD;font-size:15px}
+header h1{font-size:44px;font-weight:800;margin:6px 0 4px}
+header p{margin:0;color:#D6DEEC;max-width:640px}
+.prog{min-width:260px;flex:0 1 340px}
+.prog b{font-size:30px}.bar{height:10px;background:#2C3E62;border-radius:6px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--red);width:0}
+</style>
+<header><div class="wrap">
+  <div><small>Absel Global · ઓપરેશન્સ ટીમ માટે</small><h1>રિસ્ક એકેડેમી</h1><p>રિસ્ક સેન્ટરનું દરેક એલર્ટ, એક ટૂંકો વિડિયો: સિસ્ટમ શું પકડે છે, કેમ જોખમ છે, ક્યાં દેખાય છે, અને તમે શું કરશો.</p></div>
+  <div class="prog"><small>તમારી પ્રગતિ</small><div><b id="pDone">0</b> / <span id="pAll">22</span> ભાગ પૂરા</div><div class="bar"><i id="pBar"></i></div></div>
+</div></header>
+
+<style>
+.ep{padding:28px 0 8px}
+.ep .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:900px){.ep .grid{grid-template-columns:minmax(0,1fr)}}
+.player{background:#000;border-radius:16px;overflow:hidden;aspect-ratio:16/9;box-shadow:0 14px 40px rgba(20,33,61,.18);display:grid;place-items:center}
+.player video{width:100%;height:100%;display:block}
+.soon{color:#C9D3E6;text-align:center;padding:24px}.soon b{display:block;font-size:24px;color:#fff;margin-bottom:6px}
+.ephead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 4px}
+.ephead h2{font-size:30px;font-weight:800}
+.en{color:var(--soft);font-family:Inter,sans-serif;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+.cheat h3{font-size:20px;margin-bottom:12px}
+.cheat dl{margin:0;display:grid;gap:12px}
+.cheat dt{font-weight:800;font-size:15px;color:var(--soft)}
+.cheat dd{margin:2px 0 0}
+.cheat .act{background:var(--wt);border-radius:12px;padding:10px 14px}
+.done{margin-top:14px;width:100%;min-height:46px;border-radius:12px;border:2px solid var(--navy);background:transparent;font-weight:800;cursor:pointer}
+.done.on{background:var(--okT);border-color:var(--okT);color:#fff}
+.done:focus-visible,.q button:focus-visible,.tile:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+</style>
+<section class="ep"><div class="wrap">
+  <div class="grid">
+    <div>
+      <div class="player" id="player"></div>
+      <div class="ephead"><span class="pill" id="eNum">ભાગ 1</span><h2 id="eTitle"></h2><span class="pill" id="eSev"></span></div>
+      <div class="en" id="eEn"></div>
+    </div>
+    <div class="card cheat">
+      <h3>એક પાનામાં યાદ રાખો</h3>
+      <dl>
+        <div><dt>સિસ્ટમ શું પકડે છે</dt><dd id="cWhat"></dd></div>
+        <div><dt>ક્યારે તપાસે</dt><dd id="cWhen"></dd></div>
+        <div><dt>ક્યાં દેખાય</dt><dd id="cWhere"></dd></div>
+        <div class="act"><dt>તમે શું કરશો</dt><dd id="cDo"></dd></div>
+      </dl>
+      <button class="done" id="doneBtn" type="button">✓ આ ભાગ પૂરો કર્યો</button>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.quiz{padding:18px 0 8px}
+.quiz h2{font-size:26px;font-weight:800;margin-bottom:4px}
+.quiz .lead{color:var(--soft);margin:0 0 14px}
+.qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
+.q p{font-weight:600;margin:0 0 10px}
+.q button{display:block;width:100%;text-align:left;min-height:44px;margin:6px 0;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.q button.right{background:var(--ok);border-color:var(--okT);color:var(--okT);font-weight:800}
+.q button.wrong{background:var(--hi);border-color:var(--hiT);color:var(--hiT)}
+.q .why{font-size:15px;color:var(--soft);margin-top:6px;min-height:1.5em}
+.score{font-weight:800;margin-top:12px}
+</style>
+<section class="quiz"><div class="wrap">
+  <h2>ઝડપી ટેસ્ટ</h2>
+  <p class="lead" id="qLead">વિડિયો જોયા પછી જવાબ આપો. ખોટો જવાબ આપો તો સાચો જવાબ અને કારણ દેખાશે.</p>
+  <div class="qs" id="qs"></div>
+  <div class="score" id="score"></div>
+</div></section>
+
+<style>
+.lib{padding:30px 0 50px}
+.lib h2{font-size:30px;font-weight:800}
+.lib .lead{color:var(--soft);margin:4px 0 6px}
+.fmt{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 22px}
+.fmt span{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 14px;font-size:15px}
+.grp{margin:22px 0 10px;font-size:20px;font-weight:800}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px}
+.tile{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-height:44px}
+.tile.cur{border:2px solid var(--red)}
+.tile .top{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--soft)}
+.tile b{font-size:18px}
+.tile .st{font-size:14px;font-weight:600}
+.tile .st.ready{color:var(--okT)}.tile .st.seen{color:var(--okT)}
+.tile.later{opacity:.6;cursor:default}
+</style>
+<section class="lib"><div class="wrap">
+  <h2>આખી શ્રેણી</h2>
+  <p class="lead">રિસ્ક સેન્ટરમાં લાઇવ દરેક નિયમ માટે એક ભાગ: કુલ 22 ભાગ (1 ઓળખ + 21 નિયમ). ક્રમ: પહેલા પૈસા અને સુરક્ષા, પછી ટ્રેડિંગ, છેલ્લે એકાઉન્ટ રિસ્ક.</p>
+  <div class="fmt"><span>દરેક ભાગ 3–4 મિનિટ</span><span>1 · ઉદાહરણ</span><span>2 · કેમ જોખમ</span><span>3 · સિસ્ટમ કેવી રીતે પકડે</span><span>4 · ક્યાં દેખાય</span><span>5 · તપાસ કેવી રીતે</span><span>6 · સિસ્ટમમાં નિર્ણય</span><span>+ ઝડપી ટેસ્ટ</span></div>
+  <div id="lib"></div>
+  <p class="lead" style="margin-top:26px;font-size:14px">નવો ભાગ દર રાત્રે ઉમેરાય છે. વિડિયોમાંનાં નામ અને રકમ ટેસ્ટ ડેટાનાં છે. તમારી પ્રગતિ ફક્ત આ બ્રાઉઝરમાં સચવાય છે.</p>
+</div></section>
+
+<script>
+{
+const G = {money:"પૈસા અને ઉપાડ", sec:"સુરક્ષા", link:"જોડાયેલા એકાઉન્ટ", bonus:"બોનસ અને રિબેટ", trade:"ટ્રેડિંગ", acct:"એકાઉન્ટ રિસ્ક", intro:"શરૂઆત"};
+const W = {wd:"દરેક ઉપાડની વિનંતી વખતે, તરત", run:"દર 2 મિનિટે આપોઆપ", login:"દરેક લોગિન વખતે"};
+const WH = {wd:"Money › Withdrawals માં લાલ RISK ટૅગ, Approve વખતે “Risk check” બોક્સ, અને Risk › Risk Centre", run:"Risk › Risk Centre માં એલર્ટ, અને ગ્રાહકના પાના પર Risk લેવલ"};
+// [no, code, gu title, english, sev, group, what, when, do]
+const EP = [
+ [0,"","રિસ્ક સેન્ટરની ઓળખ","Getting to know the Risk Centre","","intro","રિસ્ક સેન્ટરનાં ત્રણ ટેબ, High / Medium / Watch નો અર્થ, Passed / Not checked, અને દરેક એલર્ટ પર એક નિર્ણય: Confirm અથવા Dismiss.","—","Risk › Risk Centre અને Risk rules","દરરોજ પહેલાં High એલર્ટ જુઓ, પછી Medium. દરેક નિર્ણય સાથે ટૂંકી નોંધ."],
+ [1,"M4","બીજાના નામે પૈસા ઉપાડ","Payout to another person","High","money","બેંક ખાતાધારકનું નામ ગ્રાહકના KYC નામ સાથે મેળ ખાતું નથી. UPI માં નામ ન હોય તો “Not checked”.","wd",null,"ઉપાડ રિજેક્ટ કરો અને ગ્રાહકને પોતાના નામનું ખાતું આપવા કહો. ખાતું ગ્રાહકનું જ હોય (નામ જુદી રીતે લખાયું) અને પુરાવો હોય તો Dismiss."],
+ [2,"M2","ટ્રેડિંગ વગર ઉપાડ","Withdrawal without trading","High","money","પૈસા આવ્યા અને લગભગ ટ્રેડિંગ વગર પાછા માગ્યા (ડિપોઝિટના 80% થી વધુ). મની લોન્ડરિંગ કે કાર્ડના દુરુપયોગની શક્યતા.","wd",null,"કારણ પૂછો અથવા ઉપાડ રિજેક્ટ કરો. પૈસા ફક્ત મૂળ ડિપોઝિટ રીતે જ પાછા મોકલો."],
+ [3,"L2","એક જ વ્યક્તિ, બે રેકોર્ડ","Duplicate identity","High","link","બે ગ્રાહક રેકોર્ડમાં એક જ ફોન, ઇમેઇલ, ID દસ્તાવેજ, બેંક/UPI ખાતું, અથવા નામ + જન્મતારીખ.","run",null,"એક રેકોર્ડ રાખો, બીજાનું ક્લાયન્ટ એરિયા બ્લોક કરો, અને ગ્રાહકને પૂછો કે કયું સાચું છે."],
+ [4,"L1","બે એકાઉન્ટમાં સામસામે ટ્રેડ","Cross-account hedging","High","link","જોડાયેલા બે એકાઉન્ટમાં 60 સેકન્ડમાં એકમાં Buy અને બીજામાં Sell, 30 દિવસમાં 3 વાર. એક બાજુ હંમેશાં જીતે (બોનસ/રિબેટ માટે).","run",null,"બંને એકાઉન્ટના ઉપાડ અને બોનસ રોકો. બંને ગ્રાહકોને પૂછો કે તેઓ કેવી રીતે જોડાયેલા છે."],
+ [5,"S1","એકાઉન્ટ પર કબજો","Account takeover","High","sec","નવા IP અને નવા ડિવાઇસથી લોગિન, પછી પાસવર્ડ / 2-step / બેંક વિગત બદલાઈ, અને 48 કલાકમાં ઉપાડ.","wd",null,"ઉપાડ રોકો. આપણી પાસે પહેલેથી હોય તે ફોન નંબર પર ફોન કરીને ખાતરી કરો કે ગ્રાહક પોતે જ છે."],
+ [6,"S2","હાથથી ક્રેડિટ, પછી ઉપાડ","Manual credit, then payout","High","sec","MT5 માં હાથથી પૈસા ઉમેરાયા (ડિપોઝિટ, બોનસ કે IB પેમેન્ટ નહીં), અને 14 દિવસમાં ઉપાડ.","wd",null,"હાથથી કરેલી ક્રેડિટનો પુરાવો તપાસો. પુરાવો ન હોય તો પેમેન્ટ નહીં."],
+ [7,"B1","બોનસનો દુરુપયોગ","Bonus abuse","Medium","bonus","બોનસ લઈ ઝડપી નફો કરી 7 દિવસમાં ઉપાડ માગે. બીજા એકાઉન્ટ સાથે જોડાયેલ હોય તો High.","wd",null,"બોનસની શરતો તપાસાય ત્યાં સુધી ઉપાડ રોકો. ઉપાડ વખતે બોનસ પાછું લેવાય છે."],
+ [8,"M1","ડિપોઝિટ કરતાં વધુ ઉપાડ","Withdrawals above deposits","Watch","money","ગ્રાહકે નાખ્યા તેના કરતાં વધુ પૈસા કાઢ્યા છે અથવા માગે છે.","wd",null,"Approve પહેલાં તપાસો કે નફો સાચા ટ્રેડિંગથી આવ્યો છે."],
+ [9,"P1","વધુ પડતી જીત","Toxic flow","Medium","trade","30 દિવસમાં ઓછામાં ઓછી 30 પોઝિશન, 70% થી વધુ જીત અને $300 થી વધુ નફો. બ્રોકરને લગભગ દરેક ટ્રેડમાં નુકસાન.","run",null,"ગ્રાહકના ટ્રેડ જુઓ. ડીલિંગ ડેસ્ક સાથે બીજા MT5 ગ્રુપમાં ખસેડવાનું વિચારો."],
+ [10,"B3","રિબેટનો દુરુપયોગ","Rebate abuse","Medium","bonus","પાર્ટનર પોતાના કે જોડાયેલા એકાઉન્ટ પરથી, અથવા સેકન્ડોના ટ્રેડ પરથી રિબેટ કમાય છે.","run",null,"પાર્ટનરનું પેમેન્ટ રોકો અને રોકાયેલી કમિશન લાઇનો તપાસો."],
+ [11,"B2","નેગેટિવ બેલેન્સ","Negative balance abuse","Medium","bonus","એકાઉન્ટ શૂન્યથી નીચે ગયું, નુકસાન બ્રોકર ભોગવે. ઘણી વાર પછી નવી ડિપોઝિટથી ફરી શરૂ.","run",null,"જુઓ કે ગ્રાહકે નવું એકાઉન્ટ ખોલ્યું કે ફરી ડિપોઝિટ કરી."],
+ [12,"P5","વીકએન્ડ ગેપ ટ્રેડિંગ","Weekend gap trading","Medium","trade","શુક્રવારે બજાર બંધ થતાં પહેલાં ખોલે અને સોમવારે ખૂલતાં જ નફામાં બંધ કરે: ભાવના ગેપ પર દાવ.","run",null,"વીકએન્ડના ટ્રેડ ડીલિંગ ડેસ્ક સાથે જુઓ."],
+ [13,"P8","સ્વેપથી કમાણી","Swap arbitrage","Medium","trade","કમાણી ભાવની હલચલથી નહીં, પણ રાતોરાત મળતા સ્વેપથી.","run",null,"આ સિમ્બોલના સ્વેપ સેટિંગ તપાસો."],
+ [14,"P3","રોબોટ જેવું ઝડપી ટ્રેડિંગ","High-frequency trading","Watch","trade","60 સેકન્ડમાં 10 કે વધુ પોઝિશન ખુલે: સામાન્ય રીતે રોબોટ (EA).","run",null,"ગ્રાહકને પૂછો કે EA વાપરે છે કે નહીં, અને તેના એકાઉન્ટ પ્રકારમાં મંજૂર છે કે નહીં."],
+ [15,"P4","સ્કેલ્પિંગ","Scalping","Watch","trade","અડધાથી વધુ ટ્રેડ 60 સેકન્ડમાં, નાના નફા સાથે બંધ.","run",null,"આ એકાઉન્ટ પ્રકારમાં સ્કેલ્પિંગ મંજૂર છે કે નહીં તે જુઓ. ન હોય તો ગ્રાહકને જણાવો."],
+ [16,"L3","એક જ IP થી ઘણા ગ્રાહક","Shared IP address","Watch","link","જુદા ગ્રાહકો 7 દિવસમાં એક જ IP થી લોગિન કરે. 5 થી વધુ ગ્રાહકવાળા IP (ઓફિસ, મોબાઇલ નેટવર્ક) ગણાતા નથી.","login",null,"ઘણી વાર નિર્દોષ (પરિવાર, ઓફિસ). બીજાં એલર્ટ પણ એ જ લોકો પર હોય તો જ Confirm."],
+ [17,"R5","મોટા ટ્રેડ / માર્ટિંગેલ","Oversized trades or martingale","Watch","acct","સામાન્ય કરતાં 5 ગણો મોટો ટ્રેડ, અથવા દરેક નુકસાન પછી સાઇઝ લગભગ બમણી.","run",null,"ગ્રાહક સાથે જોખમ વિશે વાત કરો: માર્ટિંગેલ એકાઉન્ટ સાફ કરી શકે."],
+ [18,"R1","વધુ પડતો લિવરેજ","High leverage use","Watch","acct","ખુલ્લી પોઝિશન એકાઉન્ટના પૈસાની તુલનામાં ખૂબ મોટી (300 ગણી કે વધુ).","run",null,"ગ્રાહક સાથે જોખમ વિશે વાત કરો; ઓછો લિવરેજ સૂચવો."],
+ [19,"R2","નીચું માર્જિન લેવલ","Low margin level","Watch","acct","માર્જિન લેવલ 200% થી નીચે: નાની હલચલમાં એકાઉન્ટ સાફ થઈ શકે.","run",null,"એકાઉન્ટ મેનેજરને જણાવો."],
+ [20,"R3","ઇક્વિટીમાં અચાનક ઉછાળો","Equity jump","Watch","acct","આજે ઇક્વિટી 20% થી વધુ વધી (ડિપોઝિટ અને ઉપાડ ગણ્યા વગર).","run",null,"આજના ટ્રેડ જુઓ; ન્યૂઝ કે ભાવની ભૂલ તપાસો."],
+ [21,"R4","એક જ સિમ્બોલમાં બધું","Concentration in one symbol","Watch","acct","80% થી વધુ ખુલ્લું એક્સપોઝર એક જ સિમ્બોલમાં.","run",null,"બીજાં એલર્ટ ન હોય તો કંઈ નહીં; ડીલિંગ ડેસ્ક માટે નોંધ રાખો."]
+];
+const LATER = [["P2","લેટન્સી આર્બિટ્રેજ","LP ભાવ ડેટા જોઈએ"],["P6","ન્યૂઝ ટ્રેડિંગ","ઇકોનોમિક કેલેન્ડર જોઈએ"],["P7","ખોટા ભાવ પર ટ્રેડ","LP ભાવ ડેટા જોઈએ"],["L4","ગ્રુપ ટ્રેડિંગ","કોપી-ટ્રેડિંગ યાદી જોઈએ"],["M3","ઘણા ગ્રાહક, એક વૉલેટ","આપણી પાસે વૉલેટ નથી"]];
+let READY = {"1": {"video": "ep01.mp4", "poster": "ep01.jpg"}}; // replaced by episodes.json when it loads
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let seen = {};
+try { seen = JSON.parse(localStorage.getItem("riskAcademySeen") || "{}") || {}; } catch (e) { seen = {}; }
+const save = () => { try { localStorage.setItem("riskAcademySeen", JSON.stringify(seen)); } catch (e) {} };
+let cur = 1;
+
+function progress() {
+  const n = EP.filter(e => seen[e[0]]).length;
+  $("pDone").textContent = n; $("pAll").textContent = EP.length; $("pBar").style.width = (n / EP.length * 100) + "%";
+}
+function show(no) {
+  const e = EP.find(x => x[0] === no); if (!e) return; cur = no;
+  const [n, code, gu, en, sev, grp, what, when, where, act] = e;
+  $("eNum").textContent = n === 0 ? "શરૂઆત" : "ભાગ " + n + " · " + code;
+  $("eNum").className = "pill Watch";
+  $("eTitle").textContent = gu; $("eEn").textContent = en + (code ? " · " + G[grp] : "");
+  $("eSev").textContent = sev; $("eSev").className = "pill " + sev; $("eSev").hidden = !sev;
+  $("cWhat").textContent = what; $("cWhen").textContent = W[when] || when;
+  $("cWhere").textContent = where || WH[when === "wd" ? "wd" : "run"]; $("cDo").textContent = act;
+  const R = READY[n];
+  $("player").innerHTML = R && R.video
+    ? `<video controls preload="metadata" playsinline poster="${esc(R.poster || "")}" src="${esc(R.video)}"></video>`
+    : '<div class="soon"><b>વિડિયો જલદી આવશે</b>આ ભાગની સ્ક્રિપ્ટ તૈયાર થયા પછી ભાગ 1 જેવો જ વિડિયો બનશે.</div>';
+  const v = $("player").querySelector("video"); if (v) v.addEventListener("ended", () => { seen[n] = 1; save(); refresh(); });
+  quiz(n); refresh();
+}
+function quiz(n) {
+  const q = (READY[n] || {}).quiz; $("score").textContent = "";
+  if (!q) { $("qLead").textContent = "આ ભાગની ટેસ્ટ વિડિયો સાથે આવશે."; $("qs").innerHTML = ""; return; }
+  $("qLead").textContent = "વિડિયો જોયા પછી જવાબ આપો. ખોટો જવાબ આપો તો સાચો જવાબ અને કારણ દેખાશે.";
+  $("qs").innerHTML = q.map((x, i) => `<div class="card q" data-i="${i}"><p>${i + 1}. ${esc(x[0])}</p>${x[1].map((o, j) => `<button type="button" data-j="${j}">${esc(o)}</button>`).join("")}<div class="why"></div></div>`).join("");
+  const got = {};
+  $("qs").querySelectorAll(".q").forEach(box => box.addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    const i = +box.dataset.i, j = +b.dataset.j, x = q[i];
+    box.querySelectorAll("button").forEach(z => z.classList.remove("right", "wrong"));
+    box.querySelector(`[data-j="${x[2]}"]`).classList.add("right");
+    if (j !== x[2]) b.classList.add("wrong");
+    box.querySelector(".why").textContent = (j === x[2] ? "સાચું! " : "સાચો જવાબ લીલો છે. ") + x[3];
+    if (!(i in got)) got[i] = j === x[2];
+    const k = Object.keys(got).length;
+    if (k === q.length) { const r = Object.values(got).filter(Boolean).length; $("score").textContent = `પહેલા પ્રયત્નમાં ${r} / ${q.length} સાચા` + (r === q.length ? " · શાબાશ!" : " · વિડિયો ફરી જોઈ લો."); }
+  }));
+}
+function refresh() {
+  progress();
+  $("doneBtn").classList.toggle("on", !!seen[cur]);
+  $("doneBtn").textContent = seen[cur] ? "✓ પૂરો થયો (ફરી ખોલવા ક્લિક કરો)" : "✓ આ ભાગ પૂરો કર્યો";
+  const groups = ["intro", "money", "sec", "link", "bonus", "trade", "acct"];
+  $("lib").innerHTML = groups.map(g => {
+    const list = EP.filter(e => e[5] === g); if (!list.length) return "";
+    return `<div class="grp">${esc(G[g])}</div><div class="tiles">${list.map(e => {
+      const st = seen[e[0]] ? '<span class="st seen">✓ જોયો</span>' : READY[e[0]] ? '<span class="st ready">▶ વિડિયો તૈયાર</span>' : '<span class="st">જલદી</span>';
+      return `<button type="button" class="tile ${e[0] === cur ? "cur" : ""}" data-no="${e[0]}"><span class="top"><span>${e[0] === 0 ? "શરૂઆત" : "ભાગ " + e[0] + " · " + e[1]}</span>${e[4] ? `<span class="pill ${e[4]}">${e[4]}</span>` : ""}</span><b>${esc(e[2])}</b><span class="en">${esc(e[3])}</span>${st}</button>`;
+    }).join("")}</div>`;
+  }).join("") + `<div class="grp">આગળના તબક્કામાં (હજી લાઇવ નથી)</div><div class="tiles">${LATER.map(l => `<div class="tile later"><span class="top"><span>${l[0]}</span></span><b>${esc(l[1])}</b><span class="en">${esc(l[2])}</span></div>`).join("")}</div>`;
+}
+$("lib").addEventListener("click", ev => { const t = ev.target.closest(".tile[data-no]"); if (!t) return; show(+t.dataset.no); window.scrollTo({ top: 0, behavior: "smooth" }); });
+$("doneBtn").addEventListener("click", () => { if (seen[cur]) delete seen[cur]; else seen[cur] = 1; save(); refresh(); });
+show(1);
+fetch("episodes.json", { cache: "no-store" }).then(r => r.json()).then(d => { READY = d.ready || READY; show(cur); }).catch(() => {});
+}
+</script>
+</body>
+</html>

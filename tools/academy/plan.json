@@ -1,0 +1,29 @@
+{
+ "artifact_slug": "cde91619-0560-4f7f-9f2b-963f2833ff00",
+ "artifact_url": "https://claude.ai/artifact/SRkSNuhawXgZXHVsr7qcYF",
+ "voice": "female",
+ "episodes": [
+  {"no": 1,  "code": "M4", "gu": "બીજાના નામે પૈસા ઉપાડ", "status": "done", "added": "2026-12-28"},
+  {"no": 2,  "code": "M2", "gu": "ટ્રેડિંગ વગર ઉપાડ", "status": "todo"},
+  {"no": 0,  "code": "",   "gu": "રિસ્ક સેન્ટરની ઓળખ", "status": "todo", "note": "Introduction: the three tabs, High/Medium/Watch, Passed/Not checked, one decision per alert (Confirm or Dismiss with a note), trial mode, People by risk, the menu badge. No single rule: capture any alert (use M2)."},
+  {"no": 3,  "code": "L2", "gu": "એક જ વ્યક્તિ, બે રેકોર્ડ", "status": "todo"},
+  {"no": 4,  "code": "L1", "gu": "બે એકાઉન્ટમાં સામસામે ટ્રેડ", "status": "todo"},
+  {"no": 5,  "code": "S1", "gu": "એકાઉન્ટ પર કબજો", "status": "todo"},
+  {"no": 6,  "code": "S2", "gu": "હાથથી ક્રેડિટ, પછી ઉપાડ", "status": "todo"},
+  {"no": 7,  "code": "B1", "gu": "બોનસનો દુરુપયોગ", "status": "todo"},
+  {"no": 8,  "code": "M1", "gu": "ડિપોઝિટ કરતાં વધુ ઉપાડ", "status": "todo"},
+  {"no": 9,  "code": "P1", "gu": "વધુ પડતી જીત", "status": "todo"},
+  {"no": 10, "code": "B3", "gu": "રિબેટનો દુરુપયોગ", "status": "todo", "note": "seed.mjs has no B3 case yet: add one (IB commission lines with hold_code own/short/fingerprint, see lib/risk.js) before capturing."},
+  {"no": 11, "code": "B2", "gu": "નેગેટિવ બેલેન્સ", "status": "todo"},
+  {"no": 12, "code": "P5", "gu": "વીકએન્ડ ગેપ ટ્રેડિંગ", "status": "todo"},
+  {"no": 13, "code": "P8", "gu": "સ્વેપથી કમાણી", "status": "todo"},
+  {"no": 14, "code": "P3", "gu": "રોબોટ જેવું ઝડપી ટ્રેડિંગ", "status": "todo"},
+  {"no": 15, "code": "P4", "gu": "સ્કેલ્પિંગ", "status": "todo"},
+  {"no": 16, "code": "L3", "gu": "એક જ IP થી ઘણા ગ્રાહક", "status": "todo"},
+  {"no": 17, "code": "R5", "gu": "મોટા ટ્રેડ / માર્ટિંગેલ", "status": "todo"},
+  {"no": 18, "code": "R1", "gu": "વધુ પડતો લિવરેજ", "status": "todo"},
+  {"no": 19, "code": "R2", "gu": "નીચું માર્જિન લેવલ", "status": "todo"},
+  {"no": 20, "code": "R3", "gu": "ઇક્વિટીમાં અચાનક ઉછાળો", "status": "todo"},
+  {"no": 21, "code": "R4", "gu": "એક જ સિમ્બોલમાં બધું", "status": "todo"}
+ ]
+}
