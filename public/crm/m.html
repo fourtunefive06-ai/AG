@@ -49,7 +49,11 @@ nav .n{position:absolute;top:3px;left:50%;margin-left:5px;min-width:17px;height:
 .empty{background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px;text-align:center;color:var(--soft)}.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
 .login{padding:34px 20px;display:flex;flex-direction:column;gap:12px}.login h2{margin:0 0 4px;font-size:24px}
 .big{width:100%;max-height:70vh;object-fit:contain;border-radius:10px;background:#000}
-.seg{display:flex;background:#E4E9F2;border-radius:12px;padding:4px;gap:4px}.seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:transparent;font-weight:600;font-size:13.5px}.seg button.on{background:#fff}
+.seg{display:flex;background:#E4E9F2;border-radius:12px;padding:4px;gap:4px;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}.seg button{flex:1 0 auto;min-height:40px;padding:0 12px;border:0;border-radius:9px;background:transparent;font-weight:600;font-size:13.5px;white-space:nowrap;color:#4A5568}.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}.seg button i{font-style:normal;color:#8A94A8;font-weight:500;margin-left:4px}
+.help{font-size:13px;color:var(--soft);background:#F4F6FA;border-radius:10px;padding:9px 11px;line-height:1.4}
+.who{display:inline-flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px;font-size:12.5px}.who b{font-weight:600}.who .mt{font-family:ui-monospace,Menlo,monospace;background:#EEF2FA;color:#24407A;border-radius:6px;padding:1px 6px}
+.idcard{display:flex;flex-direction:column;gap:6px;background:#EEF2FA;border:1px solid #D5DEEE;border-radius:12px;padding:11px 12px}.idcard .r{display:flex;justify-content:space-between;gap:10px;align-items:center}.idcard span{color:var(--soft);font-size:12.5px}.idcard b{font-size:14.5px;text-align:right;word-break:break-all}.idcard .mt{font-family:ui-monospace,Menlo,monospace;font-size:16px}.idcard button{border:0;background:#fff;border-radius:7px;padding:3px 8px;font-size:12px;margin-left:6px}
+.what{font-size:13px;background:#EAF6EF;border:1px solid #C9E7D4;color:#1F5A3A;border-radius:10px;padding:9px 11px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -60,10 +64,26 @@ nav .n{position:absolute;top:3px;left:50%;margin-left:5px;min-width:17px;height:
 const API = window.CRM_API, NATIVE = window.AbselApp || null; // the Android app adds AbselApp (duty switch, sound, sign-in state)
 const $ = s => document.querySelector(s), esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const AREAS = [["now", "Now", "M4 12l8-8 8 8M6 10v10h12V10"], ["chat", "Chat", "M4 5h16v11H8l-4 4z"], ["kyc", "KYC", "M3 6h18v12H3zM7 10h4M7 14h6M15 10h3"], ["risk", "Risk", "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"], ["bonus", "Bonus", "M4 10h16v10H4zM2 7h20v3H2zM12 7v13"], ["money", "Money", "M3 7h18v10H3zM12 10a2 2 0 100 4 2 2 0 000-4z"]];
-const AREA_OF = { chat: "chat", kyc: "kyc", account: "kyc", risk: "risk", bonus: "bonus", withdrawal: "money", deposit: "money", money: "money" };
-const KIND_LABEL = { chat: "Chat", kyc: "KYC", account: "Account opening", risk: "Risk", bonus: "Bonus", withdrawal: "Withdrawal", deposit: "Deposit", money: "Manual money" };
+const AREA_OF = { chat: "chat", kyc: "kyc", account: "kyc", risk: "risk", bonus: "bonus", withdrawal: "money", deposit: "money", transfer: "money", money: "money" };
+const KIND_LABEL = { chat: "Chat", kyc: "KYC", account: "Account opening", risk: "Risk", bonus: "Bonus", withdrawal: "Withdrawal", deposit: "Deposit", transfer: "Transfer", money: "Credit / balance" };
+// sub-tabs per area: [key, label]; "all" shows everything. Items carry .group
+const SUBS = {
+  kyc: [["kyc", "KYC documents"], ["account", "Account opening"]],
+  risk: [["all", "All"], ["High", "High"], ["Medium", "Medium"], ["Watch", "Watch"]],
+  bonus: [["all", "All"], ["joining", "Joining"], ["ftd", "FTD"], ["redeposit", "Deposit bonus"]],
+  money: [["all", "All"], ["withdrawal", "Withdrawals"], ["deposit", "Deposits"], ["transfer", "Transfers"], ["credit", "Credit / balance"]],
+};
+const HELP = {
+  chat: "Clients waiting for a person. Open, reply, or hand back to the AI.",
+  kyc: { kyc: "Clients sent ID and address proof. Check the photos match the details, then approve or ask for new ones.", account: "Clients asked for a new MT5 account. Approving creates it and emails the login." },
+  risk: { all: "The system spotted a pattern on these clients. High = look now, Medium = today, Watch = keep an eye on.", High: "High risk: look at these first. Often there is a withdrawal waiting.", Medium: "Medium risk: check today.", Watch: "Watch: nothing to stop yet, just keep an eye on the client." },
+  bonus: { all: "Bonus claims waiting for approval. Approving puts the credit in the client's MT5 account.", joining: "Joining bonus: given once per person after KYC.", ftd: "FTD bonus: on the client's first deposit.", redeposit: "Deposit bonus: on later deposits." },
+  money: { all: "Money waiting for you: withdrawals, deposits, transfers between accounts, and manual credit changes.", withdrawal: "Client wants money out. Check the checks, then approve so it can be paid.", deposit: "Client says they paid. Confirm only when you see it in the bank or UPI.", transfer: "Client wants to move money between their own MT5 accounts. Move it in MT5 Manager, then mark done.", credit: "Manual balance or credit changes waiting for a second approval." },
+};
+const subOf = i => i.kind === "kyc" || i.kind === "account" ? i.kind : i.group || "";
+const who = i => { const nm = i.kind === "risk" ? i.client : "", bits = []; if (nm) bits.push(`<b>👤 ${esc(nm)}</b>`); if (i.login) bits.push(`<span class="mt">MT5 ${esc(i.login)}</span>`); if (i.email && i.kind !== "chat") bits.push(`<span>${esc(i.email)}</span>`); return bits.length ? `<span class="who">${bits.join("")}</span>` : ""; };
 const MARK = { pass: "✓", fail: "✗", warn: "!", info: "?", manual: "☐" };
-let S = { user: null, feed: null, tab: "now", seg: "kyc", open: null, item: null, draft: {}, busy: false, duty: true };
+let S = { user: null, feed: null, tab: "now", seg: "kyc", sub: {}, open: null, item: null, draft: {}, busy: false, duty: true };
 try { S.duty = localStorage.getItem("ops_duty") !== "0"; } catch (e) {}
 const toast = (t, ms) => { let el = $(".toast"); if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); } el.textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => el.remove(), ms || 2600); };
 const waitTxt = m => m < 1 ? "just now" : m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : Math.floor(m / 1440) + " d";
@@ -106,7 +126,7 @@ function shell(title, kicker, body, back) {
   if ($("#back")) $("#back").onclick = () => { S.open = null; S.item = null; history.replaceState(null, "", location.pathname); render(); refresh(true); };
   if ($("#duty")) $("#duty").onclick = () => { S.duty = !S.duty; try { localStorage.setItem("ops_duty", S.duty ? "1" : "0"); } catch (e) {} if (NATIVE && NATIVE.setDuty) try { NATIVE.setDuty(S.duty); } catch (e) {} toast(S.duty ? "On duty: urgent items ring this phone" : "Off duty: no ringing, only the badge"); render(); };
 }
-const row = i => `<button class="it" data-open="${i.kind}|${esc(i.id)}"><span class="dot" style="background:${dotOf(i)}"></span><span style="flex:1;min-width:0"><span class="m">${esc(KIND_LABEL[i.kind])}${i.tag && i.tag !== KIND_LABEL[i.kind] ? " · " + esc(i.tag) : ""} · ${waitTxt(i.wait_min)}</span><br><span class="t">${esc(i.title)}</span><br><span class="s">${esc(i.sub)}</span>${i.summary ? `<br><span class="chip ${i.summary.hard ? "c-fail" : i.summary.fail || i.summary.warn ? "c-warn" : "c-pass"}" style="margin-top:4px">${esc(sumTxt(i.summary))}</span>` : ""}</span></button>`;
+const row = i => `<button class="it" data-open="${i.kind}|${esc(i.id)}"><span class="dot" style="background:${dotOf(i)}"></span><span style="flex:1;min-width:0"><span class="m">${esc(KIND_LABEL[i.kind])}${i.tag && i.tag !== KIND_LABEL[i.kind] ? " · " + esc(i.tag) : ""} · ${waitTxt(i.wait_min)}</span><br><span class="t">${esc(i.title)}</span><br><span class="s">${esc(i.sub)}</span>${who(i) ? "<br>" + who(i) : ""}${i.summary ? `<br><span class="chip ${i.summary.hard ? "c-fail" : i.summary.fail || i.summary.warn ? "c-warn" : "c-pass"}" style="margin-top:4px">${esc(sumTxt(i.summary))}</span>` : ""}</span></button>`;
 function render() {
   if (S.open) return renderItem();
   const f = S.feed; if (!f) return shell("Loading…", "Absel Ops", "");
@@ -116,13 +136,15 @@ function render() {
     shell("Waiting for you", kicker, `<div class="tiles">${tiles}</div><div class="lab">Do next · urgent first, then oldest</div>${items.map(row).join("") || `<div class="empty"><b>All clear</b>Nothing is waiting. Urgent items ring this phone.</div>`}`);
   } else {
     let list = items.filter(i => AREA_OF[i.kind] === S.tab), seg = "";
-    if (S.tab === "kyc") { const nk = list.filter(i => i.kind === "kyc").length, na = list.length - nk; seg = `<div class="seg"><button data-seg="kyc" class="${S.seg === "kyc" ? "on" : ""}">KYC documents · ${nk}</button><button data-seg="account" class="${S.seg === "account" ? "on" : ""}">Account opening · ${na}</button></div>`; list = list.filter(i => i.kind === S.seg); }
+    const subs = SUBS[S.tab]; let cur = "";
+    if (subs) { cur = S.sub[S.tab] || subs[0][0]; seg = `<div class="seg">${subs.map(([k, l]) => { const n = k === "all" ? list.length : list.filter(i => subOf(i) === k).length; return `<button data-sub="${k}" class="${cur === k ? "on" : ""}">${esc(l)}<i>${n}</i></button>`; }).join("")}</div>`; if (cur !== "all") list = list.filter(i => subOf(i) === cur); }
+    const h = typeof HELP[S.tab] === "string" ? HELP[S.tab] : (HELP[S.tab] || {})[cur] || "";
     const T = { chat: "Chats", kyc: "KYC & accounts", risk: "Risk alerts", bonus: "Bonus claims", money: "Money" };
-    shell(T[S.tab], kicker, seg + (list.map(row).join("") || `<div class="empty"><b>Nothing waiting here</b>New items appear at the top.</div>`));
+    shell(T[S.tab], kicker, seg + (h ? `<div class="help">${esc(h)}</div>` : "") + (list.map(row).join("") || `<div class="empty"><b>Nothing waiting here</b>New items appear at the top.</div>`));
   }
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { const [k, id] = b.dataset.open.split("|"); openItem(k, id); });
   document.querySelectorAll("[data-tab2]").forEach(b => b.onclick = () => { S.tab = b.dataset.tab2; render(); });
-  document.querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { S.seg = b.dataset.seg; render(); });
+  document.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { S.sub[S.tab] = b.dataset.sub; render(); });
 }
 async function openItem(kind, id) {
   S.open = { kind, id }; S.item = null; S.draft = {}; shell("Loading…", KIND_LABEL[kind] || "", "", true);
@@ -142,6 +164,12 @@ function renderItem() {
   const it = S.item; if (!it) return;
   const cs = it.checks || [], soft = cs.filter(c => !c.hard && (c.status === "fail" || c.status === "warn")), hard = cs.some(c => c.hard);
   let body = "";
+  const ids = [];
+  if (it.kind === "risk" && it.client) ids.push(["Client", esc(it.client)]);
+  if (it.login) ids.push(["MT5 login", `<span class="mt">${esc(it.login)}</span>${/^\d+$/.test(it.login) ? `<button data-copy="${esc(it.login)}">Copy</button>` : ""}`]);
+  if (it.email && it.kind === "risk") ids.push(["Email", esc(it.email)]);
+  if (ids.length) body += `<div class="idcard">${ids.map(([k, v]) => `<div class="r"><span>${k}</span><b>${v}</b></div>`).join("")}</div>`;
+  if (it.what) body += `<div class="what"><b>What to do:</b> ${esc(it.what)}</div>`;
   if (it.kind === "risk") body += `<div><span class="chip ${it.sev === "High" ? "c-fail" : "c-warn"}">${esc(it.sev)}</span></div><div style="color:var(--soft)">${esc(it.explain)}</div>
     <div class="card" style="background:#FFF8E6;border-color:#F2DDA5"><div class="lab" style="margin:0">Evidence</div>${(it.evidence || []).map(e => `<div>${esc(e)}</div>`).join("")}</div>
     <div class="card" style="background:#EEF2FA;border-color:#D5DEEE"><div class="lab" style="margin:0">Suggested next step</div><div>${esc(it.next)}</div></div>${(it.open_withdrawals || []).length ? `<div class="banner b-warn">Open withdrawals: ${esc(it.open_withdrawals.join(", "))}</div>` : ""}`;
@@ -152,6 +180,7 @@ function renderItem() {
   if ((it.facts || []).length) body += `<div class="card">${it.facts.map(([k, v]) => `<div class="fact"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
   // inputs the actions need
   const needs = new Set((it.actions || []).flatMap(a => a.needs || []));
+  if (it.kind === "transfer" && it.mt5_ticket) S.draft.mt5_ticket = it.mt5_ticket;
   if (it.kind === "deposit") body += `<label class="lab">Amount received ($)<input type="number" step="0.01" id="f_amount" value="${esc(S.draft.amount != null ? S.draft.amount : (it.prefill || {}).amount)}"></label><label class="lab">Payment reference (UTR)<input type="text" id="f_reference" value="${esc(S.draft.reference != null ? S.draft.reference : (it.prefill || {}).reference)}"></label>`;
   if (needs.has("reason")) body += `${it.reasons ? `<div class="lab">Reason (for reject / ask new)</div><div class="chips">${it.reasons.map(r => `<button data-reason="${esc(r)}" class="${S.draft.reason === r ? "on" : ""}">${esc(r)}</button>`).join("")}</div>` : ""}<textarea id="f_reason" rows="2" placeholder="Reason, if you reject (the client is told)">${esc(S.draft.reason || "")}</textarea>`;
   if (needs.has("note")) body += `<label class="lab">Your note (needed)<textarea id="f_note" rows="2" placeholder="What did you check?">${esc(S.draft.note || "")}</textarea></label><label class="lab">When confirming, also<select id="f_then"><option value="">Nothing else</option><option value="reject_withdrawal">Reject the open withdrawal</option><option value="block_client">Block the client area</option><option value="tell_owner">Tell the account manager</option></select></label>`;
@@ -169,12 +198,13 @@ function renderItem() {
     if (!/^data:image\//.test(f.data)) return toast("PDF: open it in the back office on a computer");
     $("#main").insertAdjacentHTML("afterbegin", `<div class="card" id="zoom"><img class="big" src="${esc(f.data)}" alt="${esc(f.name)}"><button class="btn" id="zx">Close</button></div>`); $("#zx").onclick = () => $("#zoom").remove(); $("#main").scrollTop = 0; }).catch(e => toast(e.message)));
   document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act));
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => { try { navigator.clipboard.writeText(b.dataset.copy); toast("MT5 login copied"); } catch (e) { toast(b.dataset.copy); } });
 }
 async function act(action) {
   if (S.busy) return; const it = S.item, a = (it.actions || []).find(x => x.id === action) || {};
   ["amount", "reference", "reason", "note", "text", "override"].forEach(k => { const el = $("#f_" + k); if (el) S.draft[k] = el.value; });
   const man = (it.checks || []).filter(c => c.status === "manual").map(c => c.id), ticked = man.filter(id => S.draft["m_" + id]);
-  const d = { reason: (S.draft.reason || "").trim(), note: (S.draft.note || "").trim(), text: (S.draft.text || "").trim(), override: (S.draft.override || "").trim(), amount: S.draft.amount, reference: (S.draft.reference || "").trim(), then: $("#f_then") ? $("#f_then").value : "", manual_ok: ticked };
+  const d = { reason: (S.draft.reason || "").trim(), note: (S.draft.note || "").trim(), text: (S.draft.text || "").trim(), override: (S.draft.override || "").trim(), amount: S.draft.amount, reference: (S.draft.reference || "").trim(), then: $("#f_then") ? $("#f_then").value : "", manual_ok: ticked, mt5_ticket: it.mt5_ticket || "" };
   if ((a.needs || []).includes("reason") && !d.reason) return toast("Write or pick the reason first");
   if ((a.needs || []).includes("note") && d.note.length < 3) return toast("Write a short note first");
   if ((a.needs || []).includes("text") && !d.text) return toast("Type a reply first");
@@ -182,7 +212,7 @@ async function act(action) {
   S.busy = true; document.querySelectorAll("[data-act]").forEach(b => b.disabled = true);
   try {
     await API.call("opsAct", it.kind, it.id, action, d);
-    toast({ approved: "KYC approved · client told", approve: "Approved · logged", complete: "Deposit confirmed", reject: "Rejected · client told", rejected: "Rejected · client told", resubmit: "Asked for new documents", confirm: "Risk confirmed · logged", dismiss: "Dismissed · logged", reply: "Sent", handback: "Back with the AI" }[action] || "Done");
+    toast({ approved: "KYC approved · client told", approve: "Approved · logged", complete: it.kind === "transfer" ? "Transfer marked done" : "Deposit confirmed", reject: "Rejected · client told", rejected: "Rejected · client told", resubmit: "Asked for new documents", confirm: "Risk confirmed · logged", dismiss: "Dismissed · logged", reply: "Sent", handback: "Back with the AI" }[action] || "Done");
     if (action === "reply") { S.draft.text = ""; return openItem(it.kind, it.id); }
     S.open = null; S.item = null; history.replaceState(null, "", location.pathname); await refresh();
   } catch (e) { toast(e.message, 6000); if (e.auth) return loginView(); try { S.item = await API.call("opsItem", it.kind, it.id); } catch (x) {} renderItem(); }

@@ -348,7 +348,8 @@ const ASYNC_RPC = {
     if (kind === "bonus" && action === "approve") { const r = await ASYNC_RPC.approveBonusClaims(u, [id]); if (r.skipped && r.skipped.length) throw new CrmError("Not approved: " + r.skipped[0].why + "."); if (r.failed.length) throw new CrmError("MT5 didn't take the credit: " + r.failed[0].error); return r; }
     if (kind === "bonus" && action === "reject") return store.transaction(() => crm.rejectBonusClaim(u, id, d.reason));
     if (kind === "withdrawal" && action === "approve") return ASYNC_RPC.decidePayment(u, id, "approve", { risk_reason: g.override || "" });
-    if ((kind === "withdrawal" || kind === "deposit") && action === "reject") return ASYNC_RPC.decidePayment(u, id, "reject", { reason: d.reason });
+    if (kind === "transfer" && action === "complete") return ASYNC_RPC.decidePayment(u, id, "complete", { mt5_ticket: d.mt5_ticket || "", no_match_reason: d.mt5_ticket ? "" : (g.override || ""), note: via });
+    if ((kind === "withdrawal" || kind === "deposit" || kind === "transfer") && action === "reject") return ASYNC_RPC.decidePayment(u, id, "reject", { reason: d.reason });
     if (kind === "deposit" && action === "complete") return ASYNC_RPC.decidePayment(u, id, "complete", { amount: d.amount, reference: d.reference, note: via });
     if (kind === "money" && action === "approve") return ASYNC_RPC.mt5MoneyApprove(u, id);
     if (kind === "money" && action === "reject") return store.transaction(() => crm.mt5MoneyReject(u, id, d.reason));

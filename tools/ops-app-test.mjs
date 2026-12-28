@@ -116,4 +116,16 @@ const s = store.get("settings", "app") || store.all("settings")[0]; s.bonus = Ob
 let el = crm.bonusEligibility(ADMIN, lead.id); ok(el.checks.find(c => c.id === "kyc").ok === false, "$100 bonus: lead moved to 'KYC verified' by sales but client KYC pending → not eligible");
 lx.kyc = { status: "approved" }; store.put("clients", lx);
 el = crm.bonusEligibility(ADMIN, lead.id); ok(el.checks.find(c => c.id === "kyc").ok === true, "$100 bonus: client KYC approved → eligible");
+/* ---------- groups, MT5 logins, transfers ---------- */
+const feed = crm.opsFeed(OPS).items;
+ok(feed.filter(i => i.kind === "risk").every(i => ["High", "Medium", "Watch"].includes(i.group) && i.client) && feed.some(i => i.kind === "risk" && i.login === "44024") && feed.some(i => i.kind === "risk" && i.client === "Dev Kumar" && i.login === "44802"), "risk rows carry severity group, client name and MT5 login (from the alert or the client's live account)");
+ok(feed.filter(i => i.kind === "bonus").every(i => ["joining", "ftd", "redeposit"].includes(i.group) && i.login), "bonus rows carry their bonus type and MT5 login");
+ok(feed.filter(i => i.kind === "withdrawal" || i.kind === "deposit").every(i => i.group === i.kind && i.login), "money rows carry their type and MT5 login");
+const tx = client("Tara", "Menon", { kyc: "approved" }), ta = account(tx, "55101"), tb = account(tx, "55102");
+const tp = pay(tx, ta, "transfer", 120, "pending", T - 3600e3, { to_account_id: tb.id, reference: "T-77" });
+let ti = crm.opsFeed(OPS).items.find(i => i.kind === "transfer" && i.id === tp.id);
+ok(ti && ti.group === "transfer" && ti.login === "55101 → 55102", "transfer shows in Money with both MT5 logins");
+it = item(OPS, "transfer", tp.id); ok(it.what && /MT5 Manager/.test(it.what) && it.actions.some(a => a.id === "complete"), "transfer detail explains what to do and offers Mark done");
+throws(() => crm.opsGate(OPS, "transfer", tp.id, "complete", {}), /./, "transfer: can't mark done without the MT5 check or a reason");
+ok(crm.opsGate(OPS, "transfer", tp.id, "reject", { reason: "Client cancelled" }), "transfer: reject passes the gate with a reason");
 console.log(`✔ Ops app: ${n} checks passed`);
