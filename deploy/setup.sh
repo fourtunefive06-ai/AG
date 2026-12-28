@@ -45,6 +45,7 @@ mkdir -p /opt/absel "$DATA" "$BK" /etc/absel
 if [ -d "$APP/.git" ]; then git -C "$APP" pull -q --ff-only; else git clone -q "$REPO" "$APP"; fi
 chown -R absel:absel /opt/absel "$DATA"; chmod 700 "$DATA" "$BK"
 
+git config --system --get-all safe.directory | grep -qx /opt/absel/app || git config --system --add safe.directory /opt/absel/app
 say "Settings file"
 if [ ! -f "$ENVF" ]; then
   cat > "$ENVF" <<'EOF'

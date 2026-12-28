@@ -2,6 +2,7 @@
 # Keep this server on the same code as GitHub (main): every 2 minutes, if there's a new commit, pull it and restart.
 # Install once as root:  bash /opt/absel/app/deploy/autosync.sh
 set -euo pipefail
+git config --system --get-all safe.directory | grep -qx /opt/absel/app || git config --system --add safe.directory /opt/absel/app
 cat > /usr/local/bin/absel-sync <<'EOF'
 #!/usr/bin/env bash
 # New commit on GitHub main → pull and restart (only if the app is running). Quiet when nothing changed.
