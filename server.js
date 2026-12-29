@@ -343,7 +343,7 @@ const RPC = {
 const ASYNC_RPC = {
   // Ops phone app (Dec 28): the feed, one item, and actions. Every approval runs the checks again first (crm.opsGate),
   // then goes through the same handler as the back office, so the rules and the logs are the same.
-  opsFeed: u => crm.opsFeed(u), opsPing: u => crm.opsPing(u), aiKycView: (u, f) => crm.aiKycView(u, f), saveAiKycSettings: (u, d) => crm.saveAiKycSettings(u, d), aiKycRecheck: (u, id, note) => crm.aiKycRecheck(u, id, note), opsApp: () => opsAppInfo(), opsItem: (u, kind, id) => crm.opsItem(u, kind, id),
+  opsFeed: u => crm.opsFeed(u), opsPing: u => crm.opsPing(u), reasonCatalog: (u, kind, cid, pid) => crm.reasonCatalog(u, kind, cid, pid), aiKycView: (u, f) => crm.aiKycView(u, f), saveAiKycSettings: (u, d) => crm.saveAiKycSettings(u, d), aiKycRecheck: (u, id, note) => crm.aiKycRecheck(u, id, note), opsApp: () => opsAppInfo(), opsItem: (u, kind, id) => crm.opsItem(u, kind, id),
   async opsAct(u, kind, id, action, d) {
     d = d && typeof d === "object" ? d : {};
     const g = store.transaction(() => crm.opsGate(u, kind, id, String(action || ""), d));
@@ -352,14 +352,14 @@ const ASYNC_RPC = {
     if (kind === "chat" && action === "handback") return store.transaction(() => crm.chatHandBack(u, id));
     if (kind === "kyc" && ["approved", "rejected", "resubmit"].includes(action)) return ASYNC_RPC.decideKyc(u, id, action, d.reason || "");
     if (kind === "account" && action === "approve") return ASYNC_RPC.mt5CreateAccount(u, id, { confirm_duplicate: !!g.override });
-    if (kind === "account" && action === "reject") return store.transaction(() => crm.rejectAccount(u, id, d.reason));
+    if (kind === "account" && action === "reject") return store.transaction(() => crm.rejectAccount(u, id, d.reason_id ? { reason_id: d.reason_id, note: d.note } : d.reason));
     if (kind === "risk" && ["confirm", "dismiss"].includes(action)) return ASYNC_RPC.reviewRisk(u, id, { action, note: d.note, then: d.then || "" });
     if (kind === "bonus" && action === "approve") { const r = await ASYNC_RPC.approveBonusClaims(u, [id]); if (r.skipped && r.skipped.length) throw new CrmError("Not approved: " + r.skipped[0].why + "."); if (r.failed.length) throw new CrmError("MT5 didn't take the credit: " + r.failed[0].error); return r; }
     if (kind === "bonus" && action === "reject") return store.transaction(() => crm.rejectBonusClaim(u, id, d.reason));
     if (kind === "withdrawal" && action === "recheck") { const p = store.get("payments", id); return store.transaction(() => crm.aiKycRecheck(u, p.client_id, "Re-checked in the ops app")); }
     if (kind === "withdrawal" && action === "approve") return ASYNC_RPC.decidePayment(u, id, "approve", { risk_reason: g.override || "" });
     if (kind === "transfer" && action === "complete") return ASYNC_RPC.decidePayment(u, id, "complete", { mt5_ticket: d.mt5_ticket || "", no_match_reason: d.mt5_ticket ? "" : (g.override || ""), note: via });
-    if ((kind === "withdrawal" || kind === "deposit" || kind === "transfer") && action === "reject") return ASYNC_RPC.decidePayment(u, id, "reject", { reason: d.reason });
+    if ((kind === "withdrawal" || kind === "deposit" || kind === "transfer") && action === "reject") return ASYNC_RPC.decidePayment(u, id, "reject", { reason: d.reason, reason_id: d.reason_id, note: d.reason_id ? d.note : "" });
     if (kind === "deposit" && action === "complete") return ASYNC_RPC.decidePayment(u, id, "complete", { amount: d.amount, reference: d.reference, note: via });
     if (kind === "money" && action === "approve") return ASYNC_RPC.mt5MoneyApprove(u, id);
     if (kind === "money" && action === "reject") return store.transaction(() => crm.mt5MoneyReject(u, id, d.reason));
