@@ -28,15 +28,29 @@ store.put("mt5_ops", { id: "MOB1", kind: "money", account_id: a.id, client_id: x
 let p = wd(x, a, 250);
 let list = crm.reasonCatalog(OPS, "payment", null, p.id).reasons;
 ok(list.length >= 10 && list.every(r => !r.id.startsWith("dp_")), "withdrawal: only withdrawal reasons");
-ok(list[0].related.length === 0, "no risk on the client: catalogue order");
+ok(list[0].id === "wd_bp_deposit", "no risk alert, joining bonus and no deposit yet: bonus-profit reason first");
 store.put("risk_alerts", { id: "RA1", client_id: x.id, rule: "B1", severity: "High", status: "new", created_at: iso(T) });
 list = crm.reasonCatalog(OPS, "payment", null, p.id).reasons;
-ok(list[0].id === "wd_bonus_terms" && list[0].related.includes("B1") && list[0].forfeit, "bonus-abuse alert open → 'Bonus terms not met' is first, marked to remove the bonus");
+ok(list.find(r => r.id === "wd_bonus_terms").related.includes("B1") && list.find(r => r.id === "wd_bonus_terms").forfeit && list.findIndex(r => r.id === "wd_bonus_terms") < list.findIndex(r => r.id === "wd_margin"), "bonus-abuse alert open → 'Bonus terms not met' moves up, marked to remove the bonus");
 p.risk = { results: [{ rule: "M4", status: "alert" }] }; store.put("payments", p);
 list = crm.reasonCatalog(OPS, "payment", null, p.id).reasons;
-ok(list.slice(0, 2).map(r => r.id).sort().join() === "wd_bonus_terms,wd_third_party", "the withdrawal's own risk results count too");
+ok(list.find(r => r.id === "wd_third_party").related.includes("M4") && list.findIndex(r => r.id === "wd_third_party") < list.findIndex(r => r.id === "wd_margin"), "the withdrawal's own risk results count too");
 ok(crm.opsItem(OPS, "withdrawal", p.id).reason_list[0].related.length, "ops app gets the same list, risk-matched first");
 throws(() => crm.reasonCatalog(AGENT, "payment", null, p.id), /./, "sales can't see the reject list");
+
+/* ---------- joining-bonus profit withdrawal, client never deposited ---------- */
+const jb = client("Vikram", "Joshi"), ja = account(jb, "50010", 100);
+store.put("mt5_ops", { id: "MOBJ", kind: "money", account_id: ja.id, client_id: jb.id, login: ja.login, type: "credit", direction: "in", amount: 100, campaign_id: camp.id, status: "done", created_at: iso(T - 864e5), finished_at: iso(T - 864e5) });
+const jw = wd(jb, ja, 35); list = crm.reasonCatalog(OPS, "payment", null, jw.id).reasons;
+ok(list[0].id === "wd_bp_deposit" && /no deposit/.test(list[0].related.join()), "bonus profit with no deposit → 'own deposit needed first' is first");
+ok(!list.some(r => r.id === "wd_refund_method" || r.id === "wd_no_trading"), "no deposit → 'back to the deposit method' reasons are hidden");
+ok(list.filter(r => r.group === "Joining bonus profit").length === 4, "all four bonus-profit reasons offered");
+crm.decidePayment(OPS, jw.id, "reject", { reason_id: "wd_bp_deposit" });
+ok(/after your first own deposit/.test(store.get("payments", jw.id).reject_reason) && !store.get("payments", jw.id).bonus_forfeit_op, "client told to deposit first; bonus and profit stay");
+store.put("payments", { id: "DEP1", type: "deposit", client_id: jb.id, account_id: ja.id, amount: 50, status: "completed", reference: "D-1", created_at: iso(T) });
+ok(crm.reasonCatalog(OPS, "payment", null, wd(jb, ja, 20).id).reasons.some(r => r.id === "wd_refund_method"), "after a deposit the deposit-method reasons come back");
+const nb = client("Plain", "Client"), na = account(nb, "50011", 0);
+ok(!crm.reasonCatalog(OPS, "payment", null, wd(nb, na, 10).id).reasons.some(r => r.group === "Joining bonus profit"), "no bonus → no bonus-profit reasons");
 
 /* ---------- reject with a reason: professional text, bonus credit removed (bonus only) ---------- */
 throws(() => crm.decidePayment(OPS, p.id, "reject", { reason_id: "nope" }), /Choose a reason/, "unknown reason refused");
