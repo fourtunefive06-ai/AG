@@ -51,7 +51,37 @@ const before = store.all("notifications").length;
 crm.decidePayment(OPS, jw.id, "reject", { reason_id: "jb_oversize" });
 jw = store.get("payments", jw.id);
 ok(/oversized or all-in trading/.test(jw.reject_reason) && store.get("mt5_ops", jw.bonus_forfeit_op).amount === 100, "rejected with the risk text; bonus credit removed");
-ok(store.all("notifications").slice(before).some(z => /cancel the profit made with the bonus/.test(z.text || z.message || "")), "ops and admins reminded to cancel the bonus profit (balance needs two admins)");
+ok(store.all("notifications").slice(before).some(z => /Cancel the bonus profit/.test(z.text || z.message || "")), "ops and admins reminded to bring the account to 0 (no MT5 balance known)");
+ok(!jw.bonus_zero_op, "no MT5 balance known yet → reminder only, nothing guessed");
+// balance known: bonus profit $35, never deposited → balance out $35 so the account ends at 0 (waits for two admins)
+const setBal = (acc, bal) => { const z = store.get("accounts", acc.id); Object.assign(z, { balance: bal, balance_at: iso(T), equity: bal + (z.credit || 0) }); store.put("accounts", z); return z; };
+const s0 = store.get("settings", "main") || crm.settings && null;
+const mo = v => { const s = store.all("settings")[0]; s.mt5 = Object.assign({}, s.mt5, { money_enabled: v }); store.put("settings", s); };
+const j2 = client("Kiran", "Shah"), ja2 = account(j2, "50020", 100); setBal(ja2, 35);
+store.put("mt5_ops", { id: "MOBK", kind: "money", account_id: ja2.id, client_id: j2.id, login: ja2.login, type: "credit", direction: "in", amount: 100, campaign_id: camp.id, status: "done", created_at: iso(T - 864e5), finished_at: iso(T - 864e5) });
+mo(true); let w2 = wd(j2, ja2, 35); crm.decidePayment(OPS, w2.id, "reject", { reason_id: "jb_scalp" }); w2 = store.get("payments", w2.id);
+let zo = store.get("mt5_ops", w2.bonus_zero_op);
+ok(zo && zo.type === "balance" && zo.direction === "out" && zo.amount === 35 && zo.status === "awaiting_approval" && !zo.approvals.length, "bonus profit $35 taken out of the balance → account 0, waiting for two admins");
+ok(store.get("mt5_ops", w2.bonus_forfeit_op).type === "credit" && store.get("mt5_ops", w2.bonus_forfeit_op).amount === 100, "and the $100 bonus credit removed");
+crm.mt5MoneyApprove(ADMIN, zo.id); ok(store.get("mt5_ops", zo.id).status === "awaiting_approval", "one admin isn't enough for a balance change");
+// negative balance after losses on the bonus → balance in to 0
+const j3 = client("Leela", "Menon"), ja3 = account(j3, "50030", 100); setBal(ja3, -12.5);
+store.put("mt5_ops", { id: "MOBL", kind: "money", account_id: ja3.id, client_id: j3.id, login: ja3.login, type: "credit", direction: "in", amount: 100, campaign_id: camp.id, status: "done", created_at: iso(T - 864e5), finished_at: iso(T - 864e5) });
+let w3 = wd(j3, ja3, 10); crm.decidePayment(OPS, w3.id, "reject", { reason_id: "jb_oversize" }); w3 = store.get("payments", w3.id);
+zo = store.get("mt5_ops", w3.bonus_zero_op); ok(zo.direction === "in" && zo.amount === 12.5 && /Negative balance set to 0/.test(zo.reason), "negative balance → +$12.50 so the account ends at 0");
+// client also deposited $50 of their own: keep the $50, cut the rest
+const j4 = client("Arun", "Pillai"), ja4 = account(j4, "50040", 100); setBal(ja4, 80);
+store.put("mt5_ops", { id: "MOBM", kind: "money", account_id: ja4.id, client_id: j4.id, login: ja4.login, type: "credit", direction: "in", amount: 100, campaign_id: camp.id, status: "done", created_at: iso(T - 864e5), finished_at: iso(T - 864e5) });
+store.put("payments", { id: "DEP4", type: "deposit", client_id: j4.id, account_id: ja4.id, amount: 50, status: "completed", reference: "D-4", created_at: iso(T) });
+let w4 = wd(j4, ja4, 80); crm.decidePayment(OPS, w4.id, "reject", { reason_id: "jb_multi" });
+zo = store.get("mt5_ops", store.get("payments", w4.id).bonus_zero_op); ok(zo.direction === "out" && zo.amount === 30 && /\$50, the client's own funds/.test(zo.reason), "own $50 deposit kept, $30 bonus profit cut");
+// MT5 money switch off → to-do for MT5 Manager
+mo(false); const j5 = client("Rita", "Bose"), ja5 = account(j5, "50050", 100); setBal(ja5, 20);
+store.put("mt5_ops", { id: "MOBN", kind: "money", account_id: ja5.id, client_id: j5.id, login: ja5.login, type: "credit", direction: "in", amount: 100, campaign_id: camp.id, status: "done", created_at: iso(T - 864e5), finished_at: iso(T - 864e5) });
+let w5 = wd(j5, ja5, 20); crm.decidePayment(OPS, w5.id, "reject", { reason_id: "jb_toxic" });
+ok(store.get("mt5_ops", store.get("payments", w5.id).bonus_zero_op).status === "manual", "MT5 money off → done by hand in MT5 Manager");
+// non-risk reason: nothing touched
+let w6 = wd(j5, ja5, 5); crm.decidePayment(OPS, w6.id, "reject", { reason_id: "wd_margin" }); ok(!store.get("payments", w6.id).bonus_zero_op, "'not enough margin' touches nothing");
 const nb = client("Plain", "Client"), na = account(nb, "50011", 0);
 const plain = crm.reasonCatalog(OPS, "payment", null, wd(nb, na, 10).id).reasons;
 ok(!plain.some(r => r.group === "Joining bonus: risk found") && plain.some(r => r.id === "wd_toxic"), "client without a bonus: general reasons, no bonus ones");
