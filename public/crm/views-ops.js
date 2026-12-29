@@ -23,7 +23,7 @@
         ${o.internal ? `<div style="margin-top:8px">${field("Internal note (only staff see it)", inp("internal", ""))}</div>` : ""}`,
       onOpen: el => { const s = $("#rsSel", el); s.addEventListener("change", () => { const r = list.find(z => z.id === s.value), own = s.value === "__other";
         $("#rsPrev", el).style.display = r ? "block" : "none"; $("#rsNote", el).style.display = r ? "block" : "none"; $("#rsOwn", el).style.display = own ? "block" : "none";
-        if (r) $("#rsPrev", el).innerHTML = `<b>The client will read:</b> ${esc(r.text)}${r.forfeit ? '<br><b style="color:var(--down)">The bonus credit on this account will be removed (bonus credit only, never real money).</b>' : ""}`; }); if (rel.length) { s.value = rel[0].id; s.dispatchEvent(new Event("change")); } },
+        if (r) $("#rsPrev", el).innerHTML = `<b>The client will read:</b> ${esc(r.text)}${r.forfeit ? '<br><b style="color:var(--down)">The bonus credit on this account will be removed (bonus credit only, never real money).</b>' : ""}${r.profit ? '<br><b style="color:var(--down)">Then cancel the profit made with the bonus: MT5 money → balance out (two admins). You\'ll get a reminder.</b>' : ""}`; }); if (rel.length) { s.value = rel[0].id; s.dispatchEvent(new Event("change")); } },
       onSubmit: async v => {
         if (!v.reason_id) throw new Error("Choose a reason");
         const own = v.reason_id === "__other"; if (own && !String(v.reason || "").trim()) throw new Error("Write the reason");
