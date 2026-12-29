@@ -8,6 +8,28 @@
   const { isOps, isKyc } = C;
   /* MT5 password from the back office. MT5 API on: changed IN MT5 (then confirmed by MT5), optionally shown to the client once.
      MT5 API off: the old "record only" (change it in MT5 Manager first). */
+  /* Reject / decline / block with a reason from the list (reasons matching the client's open risk alerts first).
+     The client gets the reason's professional text (+ an optional line); "Other" lets ops write their own. */
+  C.reasonModal = async (kind, ids, o) => {
+    let list = [];
+    try { list = (await API.call("reasonCatalog", kind, ids.clientId || null, ids.paymentId || null)).reasons || []; } catch (e) { /* free text only */ }
+    const rel = list.filter(r => r.related.length), groups = [...new Set(list.filter(r => !r.related.length).map(r => r.group))];
+    const opt = r => `<option value="${esc(r.id)}">${esc(r.label)}${r.related.length ? " · matches risk " + esc(r.related.join(", ")) : ""}</option>`;
+    const select = `<select class="c-sel" name="reason_id" id="rsSel"><option value="">Choose a reason…</option>${rel.length ? `<optgroup label="Matches the risk found on this client">${rel.map(opt).join("")}</optgroup>` : ""}${groups.map(g => `<optgroup label="${esc(g)}">${list.filter(r => !r.related.length && r.group === g).map(opt).join("")}</optgroup>`).join("")}<option value="__other">Other: write my own</option></select>`;
+    modal({ title: o.title, submit: o.submit, danger: true,
+      body: `${field(o.label || "Reason", select)}<div id="rsPrev" class="muted" style="font-size:13px;background:var(--bg2,#F4F6FA);border-radius:8px;padding:10px;margin-top:8px;display:none"></div>
+        <div id="rsNote" style="display:none;margin-top:8px">${field("Add a line for the client (optional)", '<textarea class="c-ta" name="note" rows="2"></textarea>')}</div>
+        <div id="rsOwn" style="display:none;margin-top:8px">${field(o.ownLabel || "Reason (the client sees this)", '<textarea class="c-ta" name="reason" rows="3"></textarea>')}</div>
+        ${o.internal ? `<div style="margin-top:8px">${field("Internal note (only staff see it)", inp("internal", ""))}</div>` : ""}`,
+      onOpen: el => { const s = $("#rsSel", el); s.addEventListener("change", () => { const r = list.find(z => z.id === s.value), own = s.value === "__other";
+        $("#rsPrev", el).style.display = r ? "block" : "none"; $("#rsNote", el).style.display = r ? "block" : "none"; $("#rsOwn", el).style.display = own ? "block" : "none";
+        if (r) $("#rsPrev", el).innerHTML = `<b>The client will read:</b> ${esc(r.text)}${r.forfeit ? '<br><b style="color:var(--down)">The bonus credit on this account will be removed (bonus credit only, never real money).</b>' : ""}`; }); if (rel.length) { s.value = rel[0].id; s.dispatchEvent(new Event("change")); } },
+      onSubmit: async v => {
+        if (!v.reason_id) throw new Error("Choose a reason");
+        const own = v.reason_id === "__other"; if (own && !String(v.reason || "").trim()) throw new Error("Write the reason");
+        await o.onSubmit(own ? { reason: v.reason.trim(), internal: v.internal } : { reason_id: v.reason_id, note: (v.note || "").trim(), internal: v.internal });
+      } });
+  };
   // MT5 money: balance or credit, in or out. Balance always needs two admins; credit above the limit a second admin.
   C.mt5MoneyModal = (id, login, done) => {
     const lim = (meta().mt5 || {}).money_second_over || 500;
@@ -222,7 +244,7 @@
         done();
       }));
       $$("[data-chk]").forEach(b => b.addEventListener("click", async () => { try { await runMt5("mt5Check", [b.dataset.chk], r => "Found in MT5: login " + ((r.account || {}).login || "") + ". Set a new password for the client"); } catch (e) { toast(e.message); } done(); }));
-      $$("[data-dec]").forEach(b => b.addEventListener("click", () => modal({ title: "Decline account request", body: field("Reason (the client sees this)", '<textarea class="c-ta" name="reason" rows="3"></textarea>'), submit: "Decline", danger: true, onSubmit: async v => { await API.call("rejectAccount", b.dataset.dec, v.reason); toast("Declined"); done(); } })));
+      $$("[data-dec]").forEach(b => b.addEventListener("click", () => { const a = (rows || []).find(z => z.id === b.dataset.dec) || {}; C.reasonModal("account", { clientId: a.client_id }, { title: "Decline account request", submit: "Decline", label: "Why", onSubmit: async r => { await API.call("rejectAccount", b.dataset.dec, r.reason_id ? r : r.reason); toast("Declined. The client was told why"); done(); } }); }));
       $$("[data-pw]").forEach(b => b.addEventListener("click", () => C.mt5PwModal(b.dataset.pw, b.dataset.login || "", done)));
     },
     refresh(page, r, alive) { if (!document.querySelector(".c-modal")) return this.render(page, r, alive); },
@@ -359,7 +381,7 @@
           wide: p.type === "deposit" && !!p.proof_file_id, onOpen: el => wireSent(el),
           onSubmit: async v => { if (!v.mt5_deal) delete v.mt5_deal; await API.call("decidePayment", p.id, "complete", Object.assign(withPaid(p, v), seen ? { mt5_ticket: tickets } : {})); toast("Done. The client was emailed"); done(); } });
       }));
-      $$("[data-rej]").forEach(b => b.addEventListener("click", () => modal({ title: "Reject request", body: field("Reason (the client sees this)", sel("preset", ["", "Payment not received", "Payment came from a third party", "Name doesn't match the account holder", "Not enough free margin", "Please withdraw to the method you deposited with"], "", 'id="pP"') + '<textarea class="c-ta" name="reason" id="pR" rows="3" style="margin-top:8px"></textarea>'), submit: "Reject", danger: true, onOpen: el => $("#pP", el).addEventListener("change", e => { $("#pR", el).value = e.target.value; }), onSubmit: async v => { await API.call("decidePayment", b.dataset.rej, "reject", { reason: v.reason }); toast("Rejected. The client was told why"); done(); } })));
+      $$("[data-rej]").forEach(b => b.addEventListener("click", () => C.reasonModal("payment", { paymentId: b.dataset.rej }, { title: "Reject request", submit: "Reject", label: "Why", onSubmit: async r => { await API.call("decidePayment", b.dataset.rej, "reject", r.reason_id ? { reason_id: r.reason_id, note: r.note } : { reason: r.reason }); toast("Rejected. The client was told why"); done(); } })));
     },
     refresh(page, r, alive) { if (!document.querySelector(".c-modal")) return this.render(page, r, alive); },
   };
@@ -396,7 +418,7 @@
         ${d.logins.length ? `<div class="c-card"><h3>Sign-in history</h3>${d.logins.slice(0, 10).map(g => `<p style="font-size:13px">${fDT(g.at)} · ${esc(g.outcome.replace("_", " "))} · <span class="mono">${esc(g.ip)}</span></p>`).join("")}</div>` : ""}`;
       $$("[data-doc]").forEach(b => b.addEventListener("click", () => C.openClientFile(b.dataset.doc)));
       const done = () => C.render();
-      const blk = $("#blk"); if (blk) blk.addEventListener("click", () => x.status === "blocked" ? API.call("setClientStatus", x.id, "active").then(() => { toast("Unblocked"); done(); }, e => toast(e.message)) : modal({ title: "Block client area", body: field("Reason (internal)", inp("reason", "")), submit: "Block", danger: true, onSubmit: async v => { await API.call("setClientStatus", x.id, "blocked", v.reason); toast("Blocked. The client is signed out"); done(); } }));
+      const blk = $("#blk"); if (blk) blk.addEventListener("click", () => x.status === "blocked" ? API.call("setClientStatus", x.id, "active").then(() => { toast("Unblocked"); done(); }, e => toast(e.message)) : C.reasonModal("block", { clientId: x.id }, { title: "Block client area", submit: "Block", label: "Why", ownLabel: "Reason (internal only: the client gets no email)", internal: true, onSubmit: async r => { await API.call("setClientStatus", x.id, "blocked", r.reason_id ? r : (r.reason + (r.internal ? " · " + r.internal : ""))); toast(r.reason_id ? "Blocked. The client is signed out and was emailed" : "Blocked. The client is signed out"); done(); } }));
       $$("[data-bal]").forEach(b => b.addEventListener("click", () => { const a = d.accounts.find(y => y.id === b.dataset.bal); modal({ title: "Set balance for " + a.login, body: `<div class="c-grid">${field("Balance (USD)", inp("balance", a.balance, 'type="number" step="0.01"'))}${field("Equity (optional)", inp("equity", a.equity == null ? "" : a.equity, 'type="number" step="0.01"'))}</div><p class="muted" style="font-size:12.5px">Copy it from MT5 Manager. For many accounts, use Balance import.</p>`, onSubmit: async v => { const p = { balance: v.balance }; if (v.equity !== "") p.equity = v.equity; await API.call("updateAccount", a.id, p); toast("Updated"); done(); } }); }));
       $$("[data-cb]").forEach(b => b.addEventListener("click", () => modal({ title: "Record a chargeback", body: `<p class="muted">For a deposit the bank or card scheme reversed. A partner CPA paid on this first deposit is reversed too.</p>${field("Reason", inp("reason", ""))}`, submit: "Record chargeback", danger: true, onSubmit: async v => { await API.call("markChargeback", b.dataset.cb, v.reason); toast("Recorded"); done(); } })));
       $$("[data-lev]").forEach(b => b.addEventListener("click", () => { const a = d.accounts.find(y => y.id === b.dataset.lev), t = meta().portal.account_types.find(z => z.id === a.type) || {};

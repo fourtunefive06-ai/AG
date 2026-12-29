@@ -208,7 +208,17 @@ function renderItem() {
   const needs = new Set((it.actions || []).flatMap(a => a.needs || []));
   if (it.kind === "transfer" && it.mt5_ticket) S.draft.mt5_ticket = it.mt5_ticket;
   if (it.kind === "deposit") body += `<label class="lab">Amount received ($)<input type="number" step="0.01" id="f_amount" value="${esc(S.draft.amount != null ? S.draft.amount : (it.prefill || {}).amount)}"></label><label class="lab">Payment reference (UTR)<input type="text" id="f_reference" value="${esc(S.draft.reference != null ? S.draft.reference : (it.prefill || {}).reference)}"></label>`;
-  if (needs.has("reason")) body += `${it.reasons ? `<div class="lab">Reason (for reject / ask new)</div><div class="chips">${it.reasons.map(r => `<button data-reason="${esc(r)}" class="${S.draft.reason === r ? "on" : ""}">${esc(r)}</button>`).join("")}</div>` : ""}<textarea id="f_reason" rows="2" placeholder="Reason, if you reject (the client is told)">${esc(S.draft.reason || "")}</textarea>`;
+  if (needs.has("reason") && it.reason_list) {
+    const rl = it.reason_list, cur = rl.find(r => r.id === S.draft.reason_id), rel = rl.filter(r => r.related.length), rest = rl.filter(r => !r.related.length);
+    const btn = r => `<button data-rid="${esc(r.id)}" class="${S.draft.reason_id === r.id ? "on" : ""}">${esc(r.label)}${r.related.length ? ` <i style="font-style:normal;color:var(--red,#C62828)">· ${esc(r.related.join(", "))}</i>` : ""}</button>`;
+    const groups = [...new Set(rest.map(r => r.group))];
+    body += `<div class="lab">Reason for rejecting (the client gets a professional message)</div>`
+      + (rel.length ? `<div class="help" style="background:#FDECEC;color:#7A1F1F">Matches the risk found on this client</div><div class="chips">${rel.map(btn).join("")}</div>` : "")
+      + groups.map(g => `<div class="help">${esc(g)}</div><div class="chips">${rest.filter(r => r.group === g).map(btn).join("")}</div>`).join("")
+      + `<div class="chips"><button data-rid="" class="${S.draft.reason_id === "" ? "on" : ""}">Other: write my own</button></div>`
+      + (cur ? `<div class="what"><b>The client will read:</b> ${esc(cur.text)}${cur.forfeit ? `<br><b style="color:#7A1F1F">The bonus credit on this account will be removed (bonus only, never real money).</b>` : ""}</div><textarea id="f_note" rows="2" placeholder="Add a line for the client (optional)">${esc(S.draft.note || "")}</textarea>`
+        : S.draft.reason_id === "" ? `<textarea id="f_reason" rows="2" placeholder="Write the reason (the client is told)">${esc(S.draft.reason || "")}</textarea>` : "");
+  } else if (needs.has("reason")) body += `${it.reasons ? `<div class="lab">Reason (for reject / ask new)</div><div class="chips">${it.reasons.map(r => `<button data-reason="${esc(r)}" class="${S.draft.reason === r ? "on" : ""}">${esc(r)}</button>`).join("")}</div>` : ""}<textarea id="f_reason" rows="2" placeholder="Reason, if you reject (the client is told)">${esc(S.draft.reason || "")}</textarea>`;
   if (needs.has("note")) body += `<label class="lab">Your note (needed)<textarea id="f_note" rows="2" placeholder="What did you check?">${esc(S.draft.note || "")}</textarea></label><label class="lab">When confirming, also<select id="f_then"><option value="">Nothing else</option><option value="reject_withdrawal">Reject the open withdrawal</option><option value="block_client">Block the client area</option><option value="tell_owner">Tell the account manager</option></select></label>`;
   if (needs.has("text")) body += `<textarea id="f_text" rows="3" placeholder="Type a reply…">${esc(S.draft.text || "")}</textarea>`;
   if (soft.length && !hard) body += `<label class="lab">Why you approve anyway (needed, saved in the log)<textarea id="f_override" rows="2" placeholder="e.g. Called the client: brothers share one phone">${esc(S.draft.override || "")}</textarea></label>`;
@@ -218,6 +228,7 @@ function renderItem() {
   document.querySelectorAll("#main input, #main textarea").forEach(el => el.addEventListener("input", keep));
   document.querySelectorAll("[data-man]").forEach(c => c.addEventListener("change", keep));
   document.querySelectorAll("[data-reason]").forEach(b => b.onclick = () => { keep(); S.draft.reason = b.dataset.reason; renderItem(); });
+  document.querySelectorAll("[data-rid]").forEach(b => b.onclick = () => { keep(); S.draft.reason_id = b.dataset.rid; if (b.dataset.rid) S.draft.reason = ""; renderItem(); });
   document.querySelectorAll("[data-quick]").forEach(b => b.onclick = () => { keep(); S.draft.text = b.dataset.quick; renderItem(); });
   document.querySelectorAll("[data-thumb]").forEach(img => API.call("getClientFile", img.dataset.thumb).then(f => { if (/^data:image\//.test(f.data)) img.src = f.data; else img.alt = "PDF"; }).catch(() => {}));
   document.querySelectorAll("[data-doc]").forEach(b => b.onclick = () => API.call("getClientFile", b.dataset.doc).then(f => {
@@ -230,8 +241,9 @@ async function act(action) {
   if (S.busy) return; const it = S.item, a = (it.actions || []).find(x => x.id === action) || {};
   ["amount", "reference", "reason", "note", "text", "override"].forEach(k => { const el = $("#f_" + k); if (el) S.draft[k] = el.value; });
   const man = (it.checks || []).filter(c => c.status === "manual").map(c => c.id), ticked = man.filter(id => S.draft["m_" + id]);
-  const d = { reason: (S.draft.reason || "").trim(), note: (S.draft.note || "").trim(), text: (S.draft.text || "").trim(), override: (S.draft.override || "").trim(), amount: S.draft.amount, reference: (S.draft.reference || "").trim(), then: $("#f_then") ? $("#f_then").value : "", manual_ok: ticked, mt5_ticket: it.mt5_ticket || "" };
-  if ((a.needs || []).includes("reason") && !d.reason) return toast("Write or pick the reason first");
+  const picked = it.reason_list && S.draft.reason_id ? it.reason_list.find(r => r.id === S.draft.reason_id) : null;
+  const d = { reason_id: picked ? picked.id : "", reason: picked ? picked.label : (S.draft.reason || "").trim(), note: (S.draft.note || "").trim(), text: (S.draft.text || "").trim(), override: (S.draft.override || "").trim(), amount: S.draft.amount, reference: (S.draft.reference || "").trim(), then: $("#f_then") ? $("#f_then").value : "", manual_ok: ticked, mt5_ticket: it.mt5_ticket || "" };
+  if ((a.needs || []).includes("reason") && !d.reason) return toast("Pick or write the reason first");
   if ((a.needs || []).includes("note") && d.note.length < 3) return toast("Write a short note first");
   if ((a.needs || []).includes("text") && !d.text) return toast("Type a reply first");
   if (a.positive && ticked.length < man.length) return toast("Tick what you checked yourself first");
