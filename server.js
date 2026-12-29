@@ -115,6 +115,8 @@ async function boot() {
   }
   // STANDBY=1: a copy for testing a new server. Nothing runs by itself and nothing is sent (no emails, WhatsApp,
   // Telegram, MT5 sync or scheduled jobs), so it can't double anything the live server does.
+  // AI onboarding check (Hostinger build): runs in standby too, where it can only suggest (never approves, sends or touches MT5)
+  if (AIKYC_ON) { setInterval(() => aiKycTick(), Number(process.env.AIKYC_EVERY_MS) || 20000).unref(); setTimeout(() => aiKycTick(), 15000).unref(); }
   if (STANDBY) { console.log("⏸ STANDBY: background jobs and sending are off (test copy)."); return listen(); }
   // Re-queue anything left unsent by a previous run
   store.all("messages").filter(m => m.status === "queued").sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(m => sendQueue.push(m));
@@ -341,7 +343,7 @@ const RPC = {
 const ASYNC_RPC = {
   // Ops phone app (Dec 28): the feed, one item, and actions. Every approval runs the checks again first (crm.opsGate),
   // then goes through the same handler as the back office, so the rules and the logs are the same.
-  opsFeed: u => crm.opsFeed(u), opsPing: u => crm.opsPing(u), opsApp: () => opsAppInfo(), opsItem: (u, kind, id) => crm.opsItem(u, kind, id),
+  opsFeed: u => crm.opsFeed(u), opsPing: u => crm.opsPing(u), aiKycView: (u, f) => crm.aiKycView(u, f), saveAiKycSettings: (u, d) => crm.saveAiKycSettings(u, d), aiKycRecheck: (u, id, note) => crm.aiKycRecheck(u, id, note), opsApp: () => opsAppInfo(), opsItem: (u, kind, id) => crm.opsItem(u, kind, id),
   async opsAct(u, kind, id, action, d) {
     d = d && typeof d === "object" ? d : {};
     const g = store.transaction(() => crm.opsGate(u, kind, id, String(action || ""), d));
@@ -354,6 +356,7 @@ const ASYNC_RPC = {
     if (kind === "risk" && ["confirm", "dismiss"].includes(action)) return ASYNC_RPC.reviewRisk(u, id, { action, note: d.note, then: d.then || "" });
     if (kind === "bonus" && action === "approve") { const r = await ASYNC_RPC.approveBonusClaims(u, [id]); if (r.skipped && r.skipped.length) throw new CrmError("Not approved: " + r.skipped[0].why + "."); if (r.failed.length) throw new CrmError("MT5 didn't take the credit: " + r.failed[0].error); return r; }
     if (kind === "bonus" && action === "reject") return store.transaction(() => crm.rejectBonusClaim(u, id, d.reason));
+    if (kind === "withdrawal" && action === "recheck") { const p = store.get("payments", id); return store.transaction(() => crm.aiKycRecheck(u, p.client_id, "Re-checked in the ops app")); }
     if (kind === "withdrawal" && action === "approve") return ASYNC_RPC.decidePayment(u, id, "approve", { risk_reason: g.override || "" });
     if (kind === "transfer" && action === "complete") return ASYNC_RPC.decidePayment(u, id, "complete", { mt5_ticket: d.mt5_ticket || "", no_match_reason: d.mt5_ticket ? "" : (g.override || ""), note: via });
     if ((kind === "withdrawal" || kind === "deposit" || kind === "transfer") && action === "reject") return ASYNC_RPC.decidePayment(u, id, "reject", { reason: d.reason });
@@ -363,6 +366,12 @@ const ASYNC_RPC = {
     throw new CrmError("Unknown action.");
   },
   // The phone waits here until something is added or handled (or ~25 s pass), so alerts arrive within seconds.
+  async aiKycStatus(u) {
+    if (!["admin", "operations", "compliance"].includes(u.role)) throw new CrmError("Not allowed.", 403);
+    const face = await fetch((process.env.FACE_URL || "http://127.0.0.1:8091") + "/health", { signal: AbortSignal.timeout(3000) }).then(r => r.ok).catch(() => false);
+    const o = aiOpts();
+    return { on: AIKYC_ON, standby: STANDBY, ai: { provider: o.provider, ready: !!o.key, model: process.env.AIKYC_MODEL || AIKYC.VISION_MODEL[o.provider === "claude" ? "claude" : "gemini"] }, face, lists: AILISTS.listsStatus() };
+  },
   async opsWait(u, sig, ms) {
     const until = Date.now() + Math.min(Math.max(Number(ms) || 25000, 1000), 28000);
     for (;;) { const r = crm.opsPing(u); if (!sig || r.sig !== sig || Date.now() >= until) return r; await new Promise(z => setTimeout(z, 1500)); }
@@ -1079,16 +1088,59 @@ async function qsKycAlert(st) {
   for (const to of a.emails) { try { await sendBranded(to, mail); } catch (e) { console.error("Quick Start KYC alert:", e.message); } }
 }
 // After a Quick Start customer's ID is approved: open the chosen account in MT5 and approve the joining bonus (same person)
-async function qsOpenAfterKyc(u, clientId) {
+async function qsOpenAfterKyc(u, clientId, o = {}) {
   const q = store.transaction(() => crm.qsAfterKyc(u, clientId)); if (!q || !q.open_now) return;
   try {
     const r = store.transaction(() => crm.mt5AccountCreate(u, q.account_id, { confirm_duplicate: true }));
     await mt5Run(r.op, r.account, "account", u);
-    const ids0 = store.transaction(() => crm.qsBonusIds(u, clientId));
+    const ids0 = o.bonus === false ? [] : store.transaction(() => crm.qsBonusIds(u, clientId));
     const ids = ids0.length ? store.transaction(() => crm.qsBonusSplit(u, ids0)).clean : []; // any warning → the bonus waits for a person
     if (ids.length) { const b = store.transaction(() => crm.approveBonusClaims(u, ids)); for (const op of b.ops) { try { await mt5Run(op, null, "money", u); } catch (e) { console.error("Quick Start bonus:", e.message); } } }
   } catch (e) { console.error("Quick Start account:", e.message); }
 }
+/* ---------- AI onboarding check (Hostinger build). On only with AIKYC=1. The AI reads; our rules decide (lib/core.js). ---------- */
+const AIKYC = require("./lib/aikyc.js"), AILISTS = require("./lib/aikyc-lists.js");
+const AIKYC_ON = process.env.AIKYC === "1";
+let aiKycBusy = false;
+async function faceMatch(idImg, selfieImg) {
+  if (!idImg || !selfieImg) return null;
+  try {
+    const r = await fetch((process.env.FACE_URL || "http://127.0.0.1:8091") + "/match", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: idImg.data, selfie: selfieImg.data }), signal: AbortSignal.timeout(30000) });
+    const j = await r.json().catch(() => null); return j && j.ok ? j : null;
+  } catch (e) { return null; }
+}
+async function aiKycOne(clientId) {
+  const input = crm.aiKycInput(clientId); if (!input) return;
+  const rev = store.transaction(() => crm.aiKycStart(clientId)), t0 = Date.now();
+  try {
+    const opts = aiOpts(); if (process.env.AIKYC_MODEL) opts.vision_model = process.env.AIKYC_MODEL;
+    const img = l => input.images.find(i => i.label === l);
+    const [ai, face] = await Promise.all([input.images.length ? AIKYC.readDocs(input.images.map(({ label, mime, data }) => ({ label, mime, data })), opts) : { error: "no documents" }, faceMatch(img("ID_FRONT"), img("SELFIE"))]);
+    const res = ai.result || { error: ai.error };
+    const name = res.id ? (res.id.full_name || [res.id.given_names, res.id.surname].filter(Boolean).join(" ")) : "";
+    const x = store.get("clients", clientId) || {};
+    const sanc = AILISTS.sanctions(name || `${x.first_name || ""} ${x.last_name || ""}`, (res.id && res.id.dob) || x.dob || null);
+    const ip = AILISTS.ipInfo(input.signup_ip);
+    const r = store.transaction(() => crm.aiKycEvaluate(rev.id, res.error ? res : res, face, ip, sanc, { model: ai.model || "", ms: Date.now() - t0 }));
+    const plan = store.transaction(() => crm.aiKycPlan(r.id, STANDBY)), U = crm.aiKycUser();
+    if (plan.act === "approve") {
+      store.transaction(() => { crm.decideKyc(U, clientId, "approved", ""); crm.aiKycMarkApproved(r.id); });
+      await qsOpenAfterKyc(U, clientId, { bonus: plan.bonus });
+    } else if (plan.act === "redo") {
+      store.transaction(() => { crm.decideKyc(U, clientId, "resubmit", r.redo_text || "Please upload clearer photos."); crm.aiKycMarkRedo(r.id); });
+    }
+    drainQueue();
+    console.log(`AI check ${clientId}: ${r.decision}${plan.act ? " → " + plan.act : ""} (${Date.now() - t0} ms)`);
+  } catch (e) {
+    console.error("AI check failed:", e.message);
+    try { store.transaction(() => crm.aiKycEvaluate(rev.id, { error: "internal: " + e.message.slice(0, 120) }, null, null, null, { ms: Date.now() - t0 })); } catch (e2) { /* keep going */ }
+  }
+}
+async function aiKycTick() {
+  if (!AIKYC_ON || aiKycBusy) return; aiKycBusy = true;
+  try { for (const id of crm.aiKycQueue().slice(0, 3)) await aiKycOne(id); } catch (e) { console.error("AI check queue:", e.message); } finally { aiKycBusy = false; }
+}
+const aiKycKick = () => { if (AIKYC_ON) setTimeout(aiKycTick, 500); };
 async function quickStart(req, res, p, url) {
   if (p === "config" && req.method === "GET") return send(res, 200, { ok: true, result: crm.qsConfig(url.searchParams.get("ib") || "") });
   if (p === "status" && req.method === "GET") { const c0 = sessionClient(req); if (!c0) return send(res, 401, { ok: false, error: "Please log in." }); try { return send(res, 200, { ok: true, result: crm.qsStatus(c0) }); } catch (e) { return portalErr(res, e); } }
@@ -1114,7 +1166,7 @@ async function quickStart(req, res, p, url) {
     const c = sessionClient(req);
     if (!c) return send(res, 401, { ok: false, error: "Please log in." });
     if (p === "upload") { const b = await readJson(req, 9 * 1024 * 1024); if (!["kyc_id", "kyc_id_back", "kyc_selfie"].includes(b.kind)) return send(res, 422, { ok: false, error: "Unknown photo." }); const r = store.transaction(() => crm.portalUploadKyc(c, b)); drainQueue(); return send(res, 200, { ok: true, result: { id: r.id, kind: r.kind } }); }
-    if (p === "submit") { const r = store.transaction(() => crm.qsSubmitKyc(c)); drainQueue(); qsKycAlert(r); delete r.alert; return send(res, 200, { ok: true, result: r }); }
+    if (p === "submit") { const r = store.transaction(() => crm.qsSubmitKyc(c)); drainQueue(); qsKycAlert(r); aiKycKick(); delete r.alert; return send(res, 200, { ok: true, result: r }); }
     if (p === "status") return send(res, 200, { ok: true, result: crm.qsStatus(c) });
     if (p === "password") { const st = crm.qsStatus(c); if (!st.account || !st.account.password_ready) return send(res, 422, { ok: false, error: "The password was already shown. It's also in your email." }); return send(res, 200, { ok: true, result: store.transaction(() => crm.portalRevealPassword(c, st.account.id)) }); }
     return send(res, 404, { ok: false, error: "Not found" });
