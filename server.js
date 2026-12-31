@@ -341,7 +341,7 @@ const RPC = {
 const ASYNC_RPC = {
   // Ops phone app (Dec 28): the feed, one item, and actions. Every approval runs the checks again first (crm.opsGate),
   // then goes through the same handler as the back office, so the rules and the logs are the same.
-  opsFeed: u => crm.opsFeed(u), opsPing: u => crm.opsPing(u), reasonCatalog: (u, kind, cid, pid) => crm.reasonCatalog(u, kind, cid, pid), opsApp: () => opsAppInfo(), opsItem: (u, kind, id) => crm.opsItem(u, kind, id),
+  opsFeed: u => crm.opsFeed(u), opsPing: u => crm.opsPing(u), reasonCatalog: (u, kind, cid, pid) => crm.reasonCatalog(u, kind, cid, pid), allowSameTypeAccount: (u, cid, type, on) => crm.allowSameTypeAccount(u, cid, type, on), opsApp: () => opsAppInfo(), opsItem: (u, kind, id) => crm.opsItem(u, kind, id),
   async opsAct(u, kind, id, action, d) {
     d = d && typeof d === "object" ? d : {};
     const g = store.transaction(() => crm.opsGate(u, kind, id, String(action || ""), d));

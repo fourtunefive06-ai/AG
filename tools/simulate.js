@@ -599,7 +599,7 @@ console.log("✔ all checks passed");
   assert.throws(() => api.decidePayment(OPS, wd.id, "complete", { mt5_ticket: m.tickets[0] }), /payout reference/);
   api.decidePayment(OPS, wd.id, "complete", { mt5_ticket: m.tickets[0], reference: "SWIFT-1" }); assert.strictEqual(store.get("payments", wd.id).status, "completed");
   // transfer: both sides matched
-  const acc2 = store.all("accounts").find(a => a.client_id === x.id && a.kind === "live" && a.status === "open" && a.id !== acc.id) || (() => { const r = crm.portalRequestAccount(C, { type: "stp", leverage: 100 }); crm.openAccount(OPS, r.id, { login: "7199999" }); return store.get("accounts", r.id); })();
+  const acc2 = store.all("accounts").find(a => a.client_id === x.id && a.kind === "live" && a.status === "open" && a.id !== acc.id) || (() => { crm.allowSameTypeAccount(U.fatima, x.id, "stp"); const r = crm.portalRequestAccount(C, { type: "stp", leverage: 100 }); crm.openAccount(OPS, r.id, { login: "7199999" }); return store.get("accounts", r.id); })();
   const tr = crm.portalTransfer(C, { account_id: acc.id, to_account_id: acc2.id, amount: 50 });
   api.mt5IngestDeals([deal(acc.login, -50, "TRF-OUT " + tr.reference)]); assert(!match(tr.id).ok && match(tr.id).legs[1].state === "missing", "one side only: not confirmable yet");
   api.mt5IngestDeals([deal(acc2.login, 50, "TRF-IN " + tr.reference)]); m = match(tr.id); assert(m.ok && m.tickets.length === 2, "both sides seen");
