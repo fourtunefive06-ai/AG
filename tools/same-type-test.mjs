@@ -1,0 +1,33 @@
+// One live account per type (Dec 31): a second STP/ECN request is blocked until the back office allows one more.
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { createCRM, createMemoryStore } = require("../lib/core.js");
+let n = 0; const ok = (c, m) => { if (!c) { console.error("FAIL", m); process.exit(1); } n++; };
+const throws = (fn, re, m) => { let e = null; try { fn(); } catch (x) { e = x; } ok(e && re.test(e.message), m + (e ? " [" + e.message + "]" : " (no error)")); };
+const store = createMemoryStore(); store.transaction = fn => fn();
+const crm = createCRM({ store, now: () => new Date("2026-12-31T09:00:00Z"), hashPassword: p => "x:" + p, verifyPassword: (p, h) => h === "x:" + p, random: k => new Uint8Array(require("crypto").randomBytes(k)), mt5Mode: () => "api" });
+crm.ensureDefaults();
+const ADMIN = crm.saveUser(crm.SYSTEM, { name: "Admin", username: "admin1", role: "admin", password: "Strong-pass-123", must_change_password: false });
+const OPS = crm.saveUser(ADMIN, { name: "Ops", username: "ops1", role: "operations", password: "Strong-pass-321", must_change_password: false });
+const AG = crm.saveUser(ADMIN, { name: "Agent", username: "ag1", role: "agent", password: "Strong-pass-654", must_change_password: false });
+const r = crm.portalRegister({ first_name: "Ravi", last_name: "K", email: "ravi@example.com", dial_code: "+91", phone: "9811111111", country: "India", password: "Client-pass-2026", terms: true });
+crm.portalVerifyEmail(r.verify_token); const x = store.get("clients", r.client.id); x.kyc = { status: "approved" }; store.put("clients", x);
+const c = { client_id: x.id, id: x.id }, types = crm.portalMe(c).client ? null : null;
+const T = store.get("settings", "main") ? null : null;
+const cfgTypes = crm.portalMe(c).blocked_types; ok(Array.isArray(cfgTypes) && !cfgTypes.length, "new client: nothing blocked");
+const tid = (store.all("settings")[0].portal || {}).account_types ? store.all("settings")[0].portal.account_types[0].id : null;
+const typeId = tid || "stp";
+const a1 = crm.portalRequestAccount(c, { type: typeId, kind: "live", leverage: 500 });
+throws(() => crm.portalRequestAccount(c, { type: typeId, kind: "live", leverage: 500 }), /already asked/, "same type while the first is waiting → refused");
+const acc = store.get("accounts", a1.id); acc.status = "open"; acc.login = "50100"; store.put("accounts", acc);
+ok(crm.portalMe(c).blocked_types.includes(typeId), "client area shows the type as taken");
+throws(() => crm.portalRequestAccount(c, { type: typeId, kind: "live", leverage: 500 }), /already have a live .* contact our support/, "second live account of the same type → refused, contact support");
+throws(() => crm.allowSameTypeAccount(AG, x.id, typeId), /Only operations or an admin/, "sales can't allow it");
+crm.allowSameTypeAccount(OPS, x.id, typeId);
+ok(!crm.portalMe(c).blocked_types.includes(typeId), "after ops allow it, the type is open again");
+const a2 = crm.portalRequestAccount(c, { type: typeId, kind: "live", leverage: 500 }); ok(a2 && a2.status === "requested", "client requests the second one");
+ok(!arr(store.get("clients", x.id).allow_same_type).includes(typeId), "the permission is used up");
+store.get("accounts", a2.id).status = "open"; store.put("accounts", store.get("accounts", a2.id));
+throws(() => crm.portalRequestAccount(c, { type: typeId, kind: "live", leverage: 500 }), /already have a live/, "a third needs another permission");
+function arr(v) { return Array.isArray(v) ? v : []; }
+console.log(`✔ One account per type: ${n} checks passed`);

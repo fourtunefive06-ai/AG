@@ -31,6 +31,8 @@ try {
   crm.ensureDefaults();
   const ADMIN = crm.saveUser(crm.SYSTEM, { name: "Admin", username: "admin", role: "admin", password: "Strong-pass-123", must_change_password: false });
   const OPS = crm.saveUser(ADMIN, { name: "Fatima", username: "fatima", role: "operations", password: "Strong-pass-456", must_change_password: false });
+  // This test opens several accounts of one type for one client: since Dec 31 that needs ops to allow each extra one first
+  { const _pra = crm.portalRequestAccount; crm.portalRequestAccount = (c, p, i) => { if (p && p.kind !== "demo" && p.type) { try { crm.allowSameTypeAccount(OPS, c.id || c.client_id, p.type); } catch (e) { /* type unknown: let the real call say so */ } } return _pra(c, p, i); }; }
   const OPS2 = crm.saveUser(ADMIN, { name: "Ali", username: "ali", role: "operations", password: "Strong-pass-457", must_change_password: false });
   const MGR = crm.saveUser(ADMIN, { name: "Sara", username: "sara", role: "manager", password: "Strong-pass-789", must_change_password: false });
   const s0 = crm.getSettings();
