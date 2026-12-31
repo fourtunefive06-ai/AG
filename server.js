@@ -430,6 +430,15 @@ const ASYNC_RPC = {
     return RPC_WA.waSettings(u);
   },
   removeWaKey(u) { if (u.role !== "admin") throw new CrmError("Only admins can change the WhatsApp key.", 403); store.transaction(() => { const r = waKeyRec(); delete r.interakt; store.put("mt5_state", r); crm.logChatKey(u, "interakt", "removed"); }); return RPC_WA.waSettings(u); },
+  async testWaUtility(u, id, dial, phone) {
+    if (u.role !== "admin") throw new CrmError("Only admins can send a test.", 403);
+    if (!waKey().key) throw new CrmError("Add the Interakt API key first.");
+    if (!/^\+?\d{1,4}$/.test(String(dial || "").trim()) || String(phone || "").replace(/\D/g, "").length < 6) throw new CrmError("Enter the country code (e.g. +971) and the mobile number.");
+    const w = crm.waUtilityTestPayload(u, id), to = channels.splitPhone(dial, phone);
+    try { await channels.sendWhatsApp({ id: "test-" + Date.now(), wa_template: w, dial_code: to.countryCode, phone: to.phoneNumber, to: to.countryCode + to.phoneNumber }); }
+    catch (e) { throw new CrmError("Not sent: " + e.message); }
+    return { ok: true, to: to.countryCode + " " + to.phoneNumber, template: w.name };
+  },
   async testWaOtp(u, dial, phone) {
     if (u.role !== "admin") throw new CrmError("Only admins can send a test code.", 403);
     const c = crm.waSettingsView(u); if (!waKey().key) throw new CrmError("Add the Interakt API key first."); if (!c.otp_template) throw new CrmError("Enter the OTP template's code name first.");
