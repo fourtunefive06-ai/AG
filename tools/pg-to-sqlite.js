@@ -46,6 +46,8 @@ function askHidden(q) {
   const cols = COLLECTIONS.filter(c => have.has(c));
   console.log(`Reading ${cols.length} tables from Neon (schema ${schema})…`);
   const data = await loadAll(sql, T, cols);
+  // the table's own row ids, in the same order loadAll read the rows (ORDER BY id): a record's JSON may lack or repeat its id
+  const ids = await sql.batch(cols.map(col => ({ query: `SELECT id FROM ${T(col)} ORDER BY id` })));
 
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
@@ -54,7 +56,9 @@ function askHidden(q) {
   let total = 0;
   for (const c of cols) {
     const ins = db.prepare(`INSERT INTO ${c} (id, data) VALUES (?, ?)`);
-    for (const r of data[c]) { ins.run(String(r.id), JSON.stringify(r)); total++; }
+    const rowIds = (ids[cols.indexOf(c)] || []).map(x => String(x.id));
+    if (rowIds.length !== data[c].length) throw new Error(`${c}: ${data[c].length} records but ${rowIds.length} ids (the live site was writing?)`);
+    data[c].forEach((r, k) => { ins.run(rowIds[k], JSON.stringify(r)); total++; });
   }
   db.exec("COMMIT");
 
