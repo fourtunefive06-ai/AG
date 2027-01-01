@@ -12,7 +12,9 @@ $HOST {
 	}
 	handle {
 		encode zstd gzip
-		reverse_proxy 127.0.0.1:3000
+		reverse_proxy 127.0.0.1:3000 {
+			header_up -Cf-Connecting-Ip
+		}
 	}
 }
 EOF

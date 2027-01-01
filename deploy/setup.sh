@@ -101,7 +101,9 @@ if [ ! -f /etc/caddy/Caddyfile.absel ]; then
 # On switch day add the domains, e.g.:  abselglobal.com, www.abselglobal.com, $TEST_HOST {
 $TEST_HOST {
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:3000
+	reverse_proxy 127.0.0.1:3000 {
+		header_up -Cf-Connecting-Ip
+	}
 	header -Server
 }
 EOF

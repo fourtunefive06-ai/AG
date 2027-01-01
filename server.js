@@ -121,7 +121,7 @@ async function boot() {
   // Re-queue anything left unsent by a previous run
   store.all("messages").filter(m => m.status === "queued").sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(m => sendQueue.push(m));
 
-  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); ibDaily("schedule").catch(e => console.error("IB commission run:", e.message)); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastFx > 3600e3) { lastFx = Date.now(); refreshFx().catch(() => {}); } if (Date.now() - lastBonusExpiry > 600e3) { lastBonusExpiry = Date.now(); try { if (store.transaction(() => crm.expireBonuses()).length) drainMoney(); } catch (e) { console.error("Bonus expiry:", e.message); } } if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
+  setInterval(() => { try { store.transaction(() => crm.tick()); } catch (e) { console.error("automation tick:", e); } drainQueue(); mailChannelAlerts(); ibDaily("schedule").catch(e => console.error("IB commission run:", e.message)); dailyMis().catch(e => console.error("MIS email:", e.message)); drainMoney(); if (Date.now() - lastFx > 3600e3) { lastFx = Date.now(); refreshFx().catch(() => {}); } if (Date.now() - lastBonusExpiry > 600e3) { lastBonusExpiry = Date.now(); try { if (store.transaction(() => crm.expireBonuses()).length) drainMoney(); } catch (e) { console.error("Bonus expiry:", e.message); } } if (Date.now() - lastDemoSweep > 3600e3) { lastDemoSweep = Date.now(); demoSweep().catch(e => console.error("Demo sweep:", e.message)); } }, 30000).unref();
   setTimeout(() => { store.transaction(() => crm.tick()); drainQueue(); }, 3000).unref();
   setInterval(() => tgTick(), Number(process.env.TG_EVERY_MS) || 300000).unref(); // Telegram follow-ups every 5 minutes
   setInterval(() => riskTick(), Number(process.env.RISK_EVERY_MS) || 120000).unref(); setTimeout(() => riskTick(), 20000).unref(); // Risk Centre every 2 minutes
@@ -157,7 +157,7 @@ async function drainQueue() {
         if (e.notConfigured) store.transaction(() => { crm.markMessage(m.id, "skipped", { error: e.message }); crm.pwMailDone(m.id); });
         else if (e.kind && PAUSE_MIN[e.kind] && m.attempts < 8) {
           // Provider blocked / at its limit: keep this and every other email queued, pause email, try again later
-          m.error = String(e.message).slice(0, 300); store.put("messages", m); sendQueue.push(m, true);
+          m.error = String(e.message).slice(0, 300); store.transaction(() => { store.put("messages", m); crm.channelAlert(m.channel, "Sending paused: " + m.error, m.id); }); sendQueue.push(m, true);
           const mins = PAUSE_MIN[e.kind], until = sendQueue.pause(m.channel, mins * 60000, m.error);
           console.error(`Email paused for ${mins} min (${sendQueue.counts().urgent + sendQueue.counts().normal} waiting): ${m.error}`);
           clearTimeout(resumeTimer); resumeTimer = setTimeout(drainQueue, Math.max(1000, until - Date.now() + 1000)); if (resumeTimer.unref) resumeTimer.unref();
@@ -282,6 +282,11 @@ function serveStatic(req, res, pathname) {
 const RPC = {
   meta: u => Object.assign(crm.meta(u), { channels: channels.status(), send_queue: Object.assign(sendQueue.counts(), { paused: sendQueue.pausedInfo() }), mode: "server", telephony: { mode: env("TELEPHONY_CLICK_URL") ? "click" : "tel" } }),
   queue: u => crm.queue(u),
+  channelAlerts: u => crm.channelAlerts(u), resolveChannelAlert: (u, key) => crm.resolveChannelAlert(u, key),
+  academy: u => { const list = academyCatalog(); return { episodes: list.map(e => Object.assign({}, e, { quiz: e.quiz.map(q => ({ q: q[0], options: q[1], answer: q[2], why: q[3] })) })), me: crm.academyMine(u), ready: list.filter(e => e.has_video).length, planned: list.length }; },
+  academySave: (u, no, d) => crm.academySave(u, no, d),
+  academyTeam: u => crm.academyTeam(u, academyCatalog().filter(e => e.has_video).length),
+  providerHooks: u => { if (u.role !== "admin") throw new CrmError("Only admins can see this.", 403); return { interakt: HOOK_PATHS.interakt + hookToken("interakt"), resend: HOOK_PATHS.resend + hookToken("resend") }; },
   listLeads: (u, f) => crm.listLeads(u, f), getLead: (u, id) => crm.getLead(u, id), addLead: (u, d) => crm.addLead(u, d),
   reopenNotInterested: (u, id) => crm.reopenNotInterested(u, id), updateLead: (u, id, p) => crm.updateLead(u, id, p), changeStage: (u, id, s, o) => crm.changeStage(u, id, s, o),
   assignLeads: (u, ids, owner) => crm.assignLeads(u, ids, owner), reassignPool: u => crm.reassignPool(u), bulkStage: (u, ids, s, o) => crm.bulkStage(u, ids, s, o), deleteLeads: (u, ids) => crm.deleteLeads(u, ids),
@@ -1199,6 +1204,76 @@ async function publicLead(req, res) {
   }
 }
 
+/* ------------------------------------------- provider delivery reports (Interakt, Resend) → alerts for admin + operations */
+// Each provider gets a secret webhook address (derived from SESSION_SECRET); an admin pastes it into the provider's settings.
+const hookToken = name => crypto.createHmac("sha256", "provider-hook:" + SESSION_SECRET).update(name).digest("base64url").slice(0, 32);
+const HOOK_PATHS = { interakt: "/webhooks/interakt/", resend: "/webhooks/resend/" };
+function interaktEvents(b) {
+  const d = (b && b.data) || {}, m = d.message || d, type = String((b && b.type) || "").toLowerCase();
+  const st = /fail/.test(type) ? "failed" : /read/.test(type) ? "read" : /deliver/.test(type) ? "delivered" : String(m.message_status || m.status || "").toLowerCase();
+  const err = [m.channel_error_code, m.channel_failure_reason || m.failure_reason || m.error_message || (m.error && (m.error.message || m.error))].filter(Boolean).map(String).join(" - ");
+  return [{ channel: "whatsapp", id: String(m.callback_data || m.callbackData || ""), provider_id: String(m.id || ""), status: st === "failed" || st === "delivered" || st === "read" ? st : "", error: err || (st === "failed" ? "WhatsApp did not deliver the message" : "") }];
+}
+function resendEvents(b) {
+  const type = String((b && b.type) || ""), d = (b && b.data) || {};
+  const st = type === "email.bounced" ? "failed" : type === "email.delivered" ? "delivered" : type === "email.failed" ? "failed" : "";
+  const err = type === "email.bounced" ? "Bounced: " + String((d.bounce && (d.bounce.message || d.bounce.type)) || "the receiving server refused it") : type === "email.failed" ? String((d.failed && d.failed.reason) || "Email provider could not send it") : "";
+  return [{ channel: "email", id: "", provider_id: String(d.email_id || ""), status: st, error: err }];
+}
+async function providerHook(req, res, name, token) {
+  if (req.method !== "POST") return send(res, 405, "Method not allowed");
+  if (!SESSION_SECRET || !safeEq(token, hookToken(name))) return send(res, 404, "Not found");
+  if (!hookLimit(name + ":" + clientIp(req))) return send(res, 429, "Too many requests");
+  const raw = await readBody(req, 256 * 1024); let b = {}; try { b = JSON.parse(raw.toString("utf8")); } catch { return send(res, 400, "Bad JSON"); }
+  const evs = (name === "interakt" ? interaktEvents(b) : resendEvents(b)).filter(e => e.status);
+  if (evs.length) store.transaction(() => evs.forEach(e => crm.providerStatus(e)));
+  mailChannelAlerts();
+  send(res, 200, "OK");
+}
+// New alerts also go by email to every active admin (and ADMIN_EMAIL); the bell and the banner cover operations
+async function mailChannelAlerts() {
+  const list = crm.takeChannelAlerts(); if (!list.length || STANDBY || !channels.status().email.configured) return;
+  const to = [...new Set(store.all("users").filter(x => x.active !== false && x.role === "admin" && x.email).map(x => String(x.email).toLowerCase()).concat(env("ADMIN_EMAIL") ? [env("ADMIN_EMAIL").toLowerCase()] : []))];
+  for (const a of list) for (const r of to) {
+    try { await sendBranded(r, { subject: `Action needed: ${a.channel === "whatsapp" ? "WhatsApp" : "Email"} messages are failing`, body: `${a.text}\n\nFirst seen: ${a.first_at}\nTimes: ${a.count}\n\nOpen the back office to see the banner and mark it fixed once solved. Messages to clients are not arriving until this is fixed.` }); }
+    catch (e) { console.error("Alert email:", e.message); }
+  }
+}
+
+/* ------------------------------------------- Risk Academy videos inside the back office (signed-in staff only) */
+// Videos arrive on the server from the encrypted `academy-media` branch (deploy/academy-sync.sh); titles and order from tools/academy/plan.json.
+const ACADEMY_DIR = path.resolve(ROOT, env("ACADEMY_DIR") || (fs.existsSync("/var/lib/absel") ? "/var/lib/absel/academy" : "data/academy"));
+let academyCache = { at: 0, val: null };
+function academyCatalog() {
+  if (academyCache.val && Date.now() - academyCache.at < 60000) return academyCache.val;
+  let plan = { episodes: [] }, eps = {};
+  try { plan = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/academy/plan.json"), "utf8")); } catch {}
+  try { eps = JSON.parse(fs.readFileSync(path.join(ACADEMY_DIR, "episodes.json"), "utf8")).ready || {}; } catch {}
+  const RULES = require("./lib/risk.js").RULES, pad = n => String(n).padStart(2, "0");
+  const list = (plan.episodes || []).map(e => { const r = eps[String(e.no)] || {}, video = r.video || `ep${pad(e.no)}.mp4`, poster = r.poster || `ep${pad(e.no)}.jpg`;
+    return { no: String(e.no), code: e.code || r.code || "", title_gu: e.gu || "", title_en: e.code ? (RULES[e.code] || {}).name || e.code : "Introduction to the Risk Centre", minutes: r.minutes || null, added: r.added || e.added || null,
+      status: e.status, has_video: fs.existsSync(path.join(ACADEMY_DIR, video)), video, poster: fs.existsSync(path.join(ACADEMY_DIR, poster)) ? poster : "", quiz: Array.isArray(r.quiz) ? r.quiz : [] }; })
+    .sort((a, b) => Number(a.no) - Number(b.no));
+  academyCache = { at: Date.now(), val: list }; return list;
+}
+function academyMedia(req, res, name) {
+  if (!sessionUser(req)) return send(res, 401, "Please sign in.");
+  if (!/^ep\d{2,3}\.(mp4|jpg)$/.test(name)) return send(res, 404, "Not found");
+  const file = path.join(ACADEMY_DIR, name);
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return send(res, 404, "Not found");
+    const type = name.endsWith(".mp4") ? "video/mp4" : "image/jpeg", h = { ...SEC, "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex" };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ""));
+    if (m && (m[1] || m[2])) {
+      let a = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2])), b = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+      if (a > b || a >= st.size) return send(res, 416, "", { "Content-Range": `bytes */${st.size}` });
+      res.writeHead(206, { ...h, "Content-Range": `bytes ${a}-${b}/${st.size}`, "Content-Length": b - a + 1 }); if (req.method === "HEAD") return res.end();
+      return fs.createReadStream(file, { start: a, end: b }).pipe(res);
+    }
+    res.writeHead(200, { ...h, "Content-Length": st.size }); if (req.method === "HEAD") return res.end(); fs.createReadStream(file).pipe(res);
+  });
+}
+
 async function whatsappWebhook(req, res, url) {
   const verify = (process.env.WHATSAPP_VERIFY_TOKEN || "").trim();
   if (req.method === "GET") {
@@ -1343,6 +1418,9 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === "/api/leads" && m === "POST") return await publicLead(req, res);
     if (p === "/webhooks/whatsapp") return await whatsappWebhook(req, res, url);
+    if (p.startsWith("/api/crm/academy/") && (m === "GET" || m === "HEAD")) return academyMedia(req, res, p.slice("/api/crm/academy/".length));
+    if (p.startsWith(HOOK_PATHS.interakt)) return await providerHook(req, res, "interakt", p.slice(HOOK_PATHS.interakt.length));
+    if (p.startsWith(HOOK_PATHS.resend)) return await providerHook(req, res, "resend", p.slice(HOOK_PATHS.resend.length));
     if (p === "/api/inbound/lead" && m === "POST") return await inboundLead(req, res);
     if (p === "/webhooks/meta-leads") return await metaLeads(req, res, url);
     if (p === "/webhooks/google-leads" && m === "POST") return await googleLeads(req, res);
@@ -1374,7 +1452,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 function listen() {
-  server.listen(PORT, () => {
+  // HOST=127.0.0.1 on our own server so only Caddy can reach the app; unset (all interfaces) on hosts like Render
+  server.listen(PORT, process.env.HOST || undefined, () => {
     const c = channels.status(), db = store.status ? store.status() : null;
     console.log(`✔ Absel Global running on http://localhost:${PORT}`);
     console.log(`  CRM:        http://localhost:${PORT}${CRM_PATH}/`);

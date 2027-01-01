@@ -345,11 +345,14 @@
         <div class="c-bell" style="position:relative"><button class="c-btn ghost" id="cBell" aria-label="Notifications">${ICONS.bell}<b id="cUnread" ${m.unread ? "" : "hidden"}>${m.unread}</b></button></div>
         <span class="c-ws" title="${esc(u.name)} · ${esc(roleLabel(u.role))}${u.sample ? " · Sample account" : ""}">Absel Global · ${esc(ws)}</span>
         <div class="c-relt c-ph"><button class="c-btn ghost" id="cUserBtn" data-act="me" aria-label="Your account">${ICONS.user}</button></div></header>
+        <div id="cAlerts" role="alert" aria-live="assertive"></div>
         <nav class="c-strip" id="cStrip" aria-label="Pages in this area"></nav>
         <section class="c-home" id="cHome" aria-label="Home" hidden></section>
         <main class="c-page" id="cPage"></main></div>
       <nav class="c-tabbar" id="cTabbar" aria-label="Main areas"></nav></div>`;
     if (!shell.bound) { $("#crm").addEventListener("click", shellClick); shell.bound = true; }
+    drawAlerts(m.channel_alerts);
+    if (C.academyMount) C.academyMount();
     const av = $("#cAvail"); if (av) av.addEventListener("change", async () => { try { await API.call("setAvailability", av.checked); C.state.user.accepts_leads = av.checked; toast(av.checked ? "You're receiving new leads" : "New leads paused for you"); } catch (e) { toast(e.message); av.checked = !av.checked; } });
     $("#cBell").addEventListener("click", openNotifications);
     const sb = $("#cStatus"); if (sb) sb.addEventListener("click", openStatus);
@@ -654,10 +657,19 @@
   }
   function disable2fa() { modal({ title: "Turn off two-step verification", body: `<p>Enter a current code from your authenticator app to turn it off.</p>${field("6-digit code", '<input class="c-in mono" name="code" inputmode="numeric" maxlength="6">')}`, submit: "Turn off", danger: true, onSubmit: async v => { await API.call("totpDisable", v.code); toast("Two-step verification is off"); await updateBadges(); } }); }
   document.addEventListener("click", e => { if (!e.target.closest(".c-pop")) closePops(); });
+  // Provider failures (WhatsApp / email rejected after sending): a red bar on every page for admin and operations until fixed
+  function drawAlerts(list) {
+    const box = $("#cAlerts"); if (!box) return; list = list || [];
+    const sig = list.map(a => a.key + a.count).join("|"); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
+    box.innerHTML = list.map(a => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#B3132A;color:#fff;padding:10px 16px;font-size:13.5px;line-height:1.4">
+      <b style="white-space:nowrap">⚠ ${a.channel === "whatsapp" ? "WhatsApp" : a.channel === "email" ? "Email" : esc(a.channel)} failing</b><span style="flex:1;min-width:220px">${esc(a.text)} <small style="opacity:.85">(${a.count}× since ${esc(new Date(a.first_at).toLocaleString())})</small></span>
+      <button type="button" class="c-btn sm" data-alertfix="${esc(a.key)}" style="background:#fff;color:#B3132A;border:0">Mark fixed</button></div>`).join("");
+    $$("[data-alertfix]", box).forEach(b => b.addEventListener("click", async () => { try { drawAlerts(await API.call("resolveChannelAlert", b.dataset.alertfix)); toast("Marked fixed. It comes back if messages fail again."); } catch (e) { toast(e.message); } }));
+  }
   function setUnread(n) { const b = $("#cUnread"); if (b) { b.textContent = n; b.hidden = !n; } }
   async function updateBadges() {
     try {
-      const prev = C.state.meta ? C.state.meta.unread : 0, m = await API.call("meta"); C.state.meta = m; C.state.user = m.user; setUnread(m.unread); drawBadges(); if (C.chatAlert) C.chatAlert(m); if (m.gate) boot();
+      const prev = C.state.meta ? C.state.meta.unread : 0, m = await API.call("meta"); C.state.meta = m; C.state.user = m.user; setUnread(m.unread); drawBadges(); drawAlerts(m.channel_alerts); if (C.chatAlert) C.chatAlert(m); if (m.gate) boot();
       if (m.unread > prev && document.hidden && "Notification" in window && Notification.permission === "granted") {
         API.call("listNotifications").then(list => { const n = list.find(x => !x.read); if (n) { const nt = new Notification("Absel back office", { body: n.text, tag: n.id }); nt.onclick = () => { window.focus(); if (n.lead_id) C.go("lead/" + n.lead_id); }; } }).catch(() => {});
       }

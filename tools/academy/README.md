@@ -2,7 +2,7 @@
 
 One video per live Risk Centre rule, for the operations team, in simple Gujarati, using the real back-office screens.
 Everything is free: open-source voice (AI4Bharat Indic-TTS, MIT), Noto Sans Gujarati from npm, local test data.
-Videos are shown on the **Risk Academy** page (claude.ai artifact, slug in `plan.json`).
+Videos are shown on the **Risk Academy** page (claude.ai artifact, slug in `plan.json`) and in the back office (🎓 Academy button, bottom left), which plays the copies sent to our server by `push-media.sh`.
 
 ## Nightly run: make ONE episode (keep it to one; this is what the scheduled task follows)
 
@@ -12,6 +12,7 @@ Videos are shown on the **Risk Academy** page (claude.ai artifact, slug in `plan
 4. Write `tools/academy/episodes/epNN_<code>.py` (copy the structure of the newest episode file; helpers are in `render.py`). Facts come only from the code: `lib/risk.js` (RULES: explain, sev, when, params = default limits) and `RISK_NEXT` in `lib/core.js` (suggested next step). Never invent limits.
 5. `python3 tools/academy/render.py tools/academy/episodes/epNN_<code>.py /tmp/academy/cap/<CODE> /tmp/academy/work_NN /tmp/academy/epNN.mp4 female --frames-only`, then **look at 4–5 frames** (title, a screen with red boxes, a list, the decision) and fix overlaps or text that runs out of its box. Then run it again without `--frames-only` (voice + video, ≈10 min of CPU).
 6. Add to the Risk Academy artifact with `publish_files` (mode `patch`, slug from plan.json): first `list_files` and `read_file` `episodes.json`, add `"NN": {"video": "epNN.mp4", "poster": "epNN.jpg", "code": "...", "minutes": x.x, "added": "YYYY-MM-DD", "quiz": [...]}`, then publish `epNN.mp4`, `epNN.jpg`, `episodes.json`. Never re-send index.html unless the page itself changes (its source is `tools/academy/page/index.html`).
+6b. Send the same three files to our server (the back-office Academy widget plays them there): `bash tools/academy/push-media.sh /tmp/academy/epNN.mp4 /tmp/academy/epNN.jpg <your updated episodes.json>`. It encrypts them with the server's public key (`media-key.pub.pem`) and pushes them to the `academy-media` branch; the server fetches it every 15 minutes. This is the only push besides `tools/academy/` on main.
 7. Set the episode's status to `"done"` with `"added"` in plan.json; commit `tools/academy/` only (message "Risk Academy: episode NN (CODE)"), push to main. App code is never changed by this run, so nothing is deployed.
 8. Report in 3–4 lines: episode, length, what to check, anything that needs the owner's decision.
 
