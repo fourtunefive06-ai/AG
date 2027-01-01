@@ -352,6 +352,7 @@
       <nav class="c-tabbar" id="cTabbar" aria-label="Main areas"></nav></div>`;
     if (!shell.bound) { $("#crm").addEventListener("click", shellClick); shell.bound = true; }
     drawAlerts(m.channel_alerts);
+    if (C.academyMount) C.academyMount();
     const av = $("#cAvail"); if (av) av.addEventListener("change", async () => { try { await API.call("setAvailability", av.checked); C.state.user.accepts_leads = av.checked; toast(av.checked ? "You're receiving new leads" : "New leads paused for you"); } catch (e) { toast(e.message); av.checked = !av.checked; } });
     $("#cBell").addEventListener("click", openNotifications);
     const sb = $("#cStatus"); if (sb) sb.addEventListener("click", openStatus);

@@ -281,6 +281,9 @@ const RPC = {
   meta: u => Object.assign(crm.meta(u), { channels: channels.status(), send_queue: Object.assign(sendQueue.counts(), { paused: sendQueue.pausedInfo() }), mode: "server", telephony: { mode: env("TELEPHONY_CLICK_URL") ? "click" : "tel" } }),
   queue: u => crm.queue(u),
   channelAlerts: u => crm.channelAlerts(u), resolveChannelAlert: (u, key) => crm.resolveChannelAlert(u, key),
+  academy: u => { const list = academyCatalog(); return { episodes: list.map(e => Object.assign({}, e, { quiz: e.quiz.map(q => ({ q: q[0], options: q[1], answer: q[2], why: q[3] })) })), me: crm.academyMine(u), ready: list.filter(e => e.has_video).length, planned: list.length }; },
+  academySave: (u, no, d) => crm.academySave(u, no, d),
+  academyTeam: u => crm.academyTeam(u, academyCatalog().filter(e => e.has_video).length),
   providerHooks: u => { if (u.role !== "admin") throw new CrmError("Only admins can see this.", 403); return { interakt: HOOK_PATHS.interakt + hookToken("interakt"), resend: HOOK_PATHS.resend + hookToken("resend") }; },
   listLeads: (u, f) => crm.listLeads(u, f), getLead: (u, id) => crm.getLead(u, id), addLead: (u, d) => crm.addLead(u, d),
   reopenNotInterested: (u, id) => crm.reopenNotInterested(u, id), updateLead: (u, id, p) => crm.updateLead(u, id, p), changeStage: (u, id, s, o) => crm.changeStage(u, id, s, o),
@@ -1185,6 +1188,40 @@ async function mailChannelAlerts() {
   }
 }
 
+/* ------------------------------------------- Risk Academy videos inside the back office (signed-in staff only) */
+// Videos arrive on the server from the encrypted `academy-media` branch (deploy/academy-sync.sh); titles and order from tools/academy/plan.json.
+const ACADEMY_DIR = path.resolve(ROOT, env("ACADEMY_DIR") || (fs.existsSync("/var/lib/absel") ? "/var/lib/absel/academy" : "data/academy"));
+let academyCache = { at: 0, val: null };
+function academyCatalog() {
+  if (academyCache.val && Date.now() - academyCache.at < 60000) return academyCache.val;
+  let plan = { episodes: [] }, eps = {};
+  try { plan = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/academy/plan.json"), "utf8")); } catch {}
+  try { eps = JSON.parse(fs.readFileSync(path.join(ACADEMY_DIR, "episodes.json"), "utf8")).ready || {}; } catch {}
+  const RULES = require("./lib/risk.js").RULES, pad = n => String(n).padStart(2, "0");
+  const list = (plan.episodes || []).map(e => { const r = eps[String(e.no)] || {}, video = r.video || `ep${pad(e.no)}.mp4`, poster = r.poster || `ep${pad(e.no)}.jpg`;
+    return { no: String(e.no), code: e.code || r.code || "", title_gu: e.gu || "", title_en: e.code ? (RULES[e.code] || {}).name || e.code : "Introduction to the Risk Centre", minutes: r.minutes || null, added: r.added || e.added || null,
+      status: e.status, has_video: fs.existsSync(path.join(ACADEMY_DIR, video)), video, poster: fs.existsSync(path.join(ACADEMY_DIR, poster)) ? poster : "", quiz: Array.isArray(r.quiz) ? r.quiz : [] }; })
+    .sort((a, b) => Number(a.no) - Number(b.no));
+  academyCache = { at: Date.now(), val: list }; return list;
+}
+function academyMedia(req, res, name) {
+  if (!sessionUser(req)) return send(res, 401, "Please sign in.");
+  if (!/^ep\d{2,3}\.(mp4|jpg)$/.test(name)) return send(res, 404, "Not found");
+  const file = path.join(ACADEMY_DIR, name);
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return send(res, 404, "Not found");
+    const type = name.endsWith(".mp4") ? "video/mp4" : "image/jpeg", h = { ...SEC, "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex" };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ""));
+    if (m && (m[1] || m[2])) {
+      let a = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2])), b = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+      if (a > b || a >= st.size) return send(res, 416, "", { "Content-Range": `bytes */${st.size}` });
+      res.writeHead(206, { ...h, "Content-Range": `bytes ${a}-${b}/${st.size}`, "Content-Length": b - a + 1 }); if (req.method === "HEAD") return res.end();
+      return fs.createReadStream(file, { start: a, end: b }).pipe(res);
+    }
+    res.writeHead(200, { ...h, "Content-Length": st.size }); if (req.method === "HEAD") return res.end(); fs.createReadStream(file).pipe(res);
+  });
+}
+
 async function whatsappWebhook(req, res, url) {
   const verify = (process.env.WHATSAPP_VERIFY_TOKEN || "").trim();
   if (req.method === "GET") {
@@ -1329,6 +1366,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === "/api/leads" && m === "POST") return await publicLead(req, res);
     if (p === "/webhooks/whatsapp") return await whatsappWebhook(req, res, url);
+    if (p.startsWith("/api/crm/academy/") && (m === "GET" || m === "HEAD")) return academyMedia(req, res, p.slice("/api/crm/academy/".length));
     if (p.startsWith(HOOK_PATHS.interakt)) return await providerHook(req, res, "interakt", p.slice(HOOK_PATHS.interakt.length));
     if (p.startsWith(HOOK_PATHS.resend)) return await providerHook(req, res, "resend", p.slice(HOOK_PATHS.resend.length));
     if (p === "/api/inbound/lead" && m === "POST") return await inboundLead(req, res);
