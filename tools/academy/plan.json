@@ -7,7 +7,7 @@
   {"no": 0, "code": "", "gu": "રિસ્ક સેન્ટરની ઓળખ", "status": "done", "added": "2026-12-30", "note": "Introduction: the three tabs, High/Medium/Watch, Passed/Not checked, one decision per alert (Confirm or Dismiss with a note), trial mode, People by risk, the menu badge. No single rule: capture any alert (use M2)."},
   {"no": 3, "code": "L2", "gu": "એક જ વ્યક્તિ, બે રેકોર્ડ", "status": "done", "added": "2026-12-31"},
   {"no": 4, "code": "L1", "gu": "બે એકાઉન્ટમાં સામસામે ટ્રેડ", "status": "done", "added": "2027-01-01"},
-  {"no": 1, "code": "M4", "gu": "બીજાના નામે પૈસા ઉપાડ", "status": "todo", "added": "2026-12-28", "note": "Remake in the new template (render.py): write episodes/ep01_m4.py from the text of ep01_m4_legacy.py (keep the facts), capture M4. The old video stays on the Academy page until the new one replaces it."},
+  {"no": 1, "code": "M4", "gu": "બીજાના નામે પૈસા ઉપાડ", "status": "done", "added": "2027-01-02", "note": "Remake in the new template (render.py): write episodes/ep01_m4.py from the text of ep01_m4_legacy.py (keep the facts), capture M4. The old video stays on the Academy page until the new one replaces it."},
   {"no": 5, "code": "S1", "gu": "એકાઉન્ટ પર કબજો", "status": "todo"},
   {"no": 6, "code": "S2", "gu": "હાથથી ક્રેડિટ, પછી ઉપાડ", "status": "todo"},
   {"no": 7, "code": "B1", "gu": "બોનસનો દુરુપયોગ", "status": "todo"},
