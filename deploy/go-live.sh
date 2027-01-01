@@ -11,12 +11,15 @@ DOMAIN="${1:-abselglobal.com}" ENVF=/etc/absel/absel.env
 grep -q '^SESSION_SECRET=.' "$ENVF" || { echo "✖ SESSION_SECRET missing in $ENVF: paste the Render settings first"; exit 1; }
 sed -i 's/^STANDBY=1/# STANDBY=1 (turned off by go-live.sh)/' "$ENVF"
 grep -q '^NODE_OPTIONS=' "$ENVF" || echo 'NODE_OPTIONS=--max-old-space-size=3072' >> "$ENVF"
+grep -q '^HOST=' "$ENVF" || echo 'HOST=127.0.0.1' >> "$ENVF"
 sed -i 's/^DATABASE_URL=.\+/DATABASE_URL=/' "$ENVF"   # never the old Neon database: this server uses its own file
 IP=$(curl -fsS4 https://api.ipify.org || hostname -I | awk '{print $1}'); TEST="$(echo "$IP" | tr . -).sslip.io"
 cat > /etc/caddy/Caddyfile <<EOF
 $DOMAIN, www.$DOMAIN, $TEST {
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:3000
+	reverse_proxy 127.0.0.1:3000 {
+		header_up -Cf-Connecting-Ip
+	}
 	header -Server
 }
 EOF
