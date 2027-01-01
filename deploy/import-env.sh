@@ -2,12 +2,20 @@
 # One paste does both: the Render settings go into /etc/absel/absel.env, and the latest data is copied from Neon.
 # Run as root:  bash /opt/absel/app/deploy/import-env.sh
 # Then paste the whole Render .env (Render → AG → Environment → Export) and press Ctrl+D. Nothing you paste is shown or logged.
+# Or upload the file first and give its path:  bash import-env.sh /root/render.env   (the file is deleted after reading)
 set -euo pipefail
 ENVF=/etc/absel/absel.env MARK="# ---- from Render ----"
 [ -f "$ENVF" ] || { echo "✖ $ENVF missing: run deploy/setup.sh first"; exit 1; }
-echo "Paste the Render .env now (it stays hidden), then press Enter and Ctrl+D:"
-stty -echo 2>/dev/null || true
-RAW=$(cat); stty echo 2>/dev/null || true; echo
+SRC="${1:-}"
+if [ -n "$SRC" ]; then
+  # from an uploaded file (e.g. scp render.env root@server:/root/render.env); the file is deleted afterwards
+  [ -f "$SRC" ] || { echo "✖ $SRC not found"; exit 1; }
+  RAW=$(cat "$SRC"); shred -u "$SRC" 2>/dev/null || rm -f "$SRC"
+else
+  echo "Paste the Render .env now (it stays hidden), then press Enter and Ctrl+D:"
+  stty -echo 2>/dev/null || true
+  RAW=$(cat); stty echo 2>/dev/null || true; echo
+fi
 [ -n "$RAW" ] || { echo "✖ Nothing pasted"; exit 1; }
 TMP=$(mktemp); chmod 600 "$TMP"; DBURL=""; KEYS=()
 while IFS= read -r line; do
