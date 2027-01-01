@@ -115,19 +115,9 @@ ufw --force enable >/dev/null
 systemctl enable --now fail2ban >/dev/null
 dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
 
-say "Nightly database backup (kept 14 days)"
-cat > /usr/local/bin/absel-backup <<'EOF'
-#!/usr/bin/env bash
-# Consistent copy of the live database (safe while the app runs), compressed, last 14 days kept.
-set -euo pipefail
-DB=/var/lib/absel/crm.db BK=/var/backups/absel
-[ -f "$DB" ] || exit 0
-f="$BK/crm-$(date -u +%Y%m%d-%H%M).db"
-sqlite3 "$DB" ".backup '$f'" && sqlite3 "$f" "PRAGMA integrity_check;" | grep -qx ok && gzip -f "$f"
-find "$BK" -name 'crm-*.db.gz' -mtime +14 -delete
-EOF
-chmod 750 /usr/local/bin/absel-backup
-echo "30 2 * * * root /usr/local/bin/absel-backup" > /etc/cron.d/absel-backup
+say "Database backup every 15 minutes (24 h of 15-minute copies, 35 daily copies)"
+install -m 750 "$APP/deploy/backup.sh" /usr/local/bin/absel-backup
+echo "*/15 * * * * root /usr/local/bin/absel-backup" > /etc/cron.d/absel-backup
 
 say "Update command (absel-deploy)"
 cat > /usr/local/bin/absel-deploy <<'EOF'
