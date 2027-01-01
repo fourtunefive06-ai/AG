@@ -22,7 +22,8 @@
     .rk-rule{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px}.rk-rule.off{opacity:.6}
     .rk-params{display:flex;flex-wrap:wrap;gap:8px 16px}.rk-params label{display:flex;align-items:center;gap:6px;font-size:12.5px;white-space:nowrap}.rk-params input{width:86px}
     .c-lab{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
-    .rk-trial{background:#FFF8E6;border:1px solid #F3DFA6;border-radius:12px;padding:10px 14px;font-size:13.5px}`; document.head.appendChild(st); };
+    .rk-trial{background:#FFF8E6;border:1px solid #F3DFA6;border-radius:12px;padding:10px 14px;font-size:13.5px}
+    .rk-guide>summary{cursor:pointer;font-weight:700;font-size:14px;color:#1D3558;padding:4px 0}.rk-guide[open]>summary{margin-bottom:8px}` + (C.riskGuideStyle || ""); document.head.appendChild(st); };
   const STAT_OF = { pass: ["Passed", "#127A4B", "#E3F6EC"], alert: ["Alert", "#B3132A", "#FDE7EA"], not_checked: ["Not checked", "#5B6782", "#EEF1F6"] };
   // the withdrawal check, as rows (used in the approval step and on the alert page)
   C.riskChecks = results => (results || []).map(r => { const s = r.status === "alert" ? [r.severity + " alert", SEV[r.severity][0], SEV[r.severity][1]] : STAT_OF[r.status];
@@ -45,7 +46,7 @@
           <button class="rk-kpi" data-k="Watch"><small>Watch · open</small><b style="color:${SEV.Watch[0]}">${d.counts.Watch}</b><small>Just keep an eye</small></button>
           <a class="rk-kpi" href="${C.href("money", { type: "withdrawal", status: "open" })}" style="text-decoration:none"><small>Withdrawals with alerts</small><b>${d.waiting_withdrawals}</b><small>Waiting for approval</small></a>
         </div>
-        <div class="c-row" style="flex-wrap:wrap;gap:8px">${seg(tab, [["alerts", "Alerts"], ["people", "People by risk"], ["trial", "Trial results"]], "tab")}<span class="sp"></span>
+        <div class="c-row" style="flex-wrap:wrap;gap:8px">${seg(tab, [["alerts", "Alerts"], ["people", "People by risk"], ["guide", "Guide (how to check)"], ["trial", "Trial results"]], "tab")}<span class="sp"></span>
           <span class="muted" style="font-size:12.5px">Rules checked ${d.last_run_at ? ago(d.last_run_at) : "not yet"} · every 2 minutes · withdrawals at once</span>
           <button class="c-btn sm" id="rkRun" type="button">Check now</button>${d.can_edit ? `<a class="c-btn sm" href="${C.href("risksettings")}">Risk rules</a>` : ""}</div>
         <div id="rkBody"></div></div>`;
@@ -57,6 +58,13 @@
         body.innerHTML = `<div class="c-tbox"><table class="c-table"><thead><tr><th>Client</th><th>Risk score</th><th>Worst</th><th>Open alerts</th><th>Rules</th></tr></thead><tbody>
           ${d.people.map(p => `<tr><td><a href="${C.href("client/" + p.client_id)}"><b>${esc(p.client)}</b></a></td><td><div style="display:flex;align-items:center;gap:8px"><div style="width:90px;height:8px;border-radius:4px;background:#EEF1F6"><div style="width:${p.score}%;height:8px;border-radius:4px;background:${SEV[p.worst][0]}"></div></div><b>${p.score}</b></div></td><td>${sevTag(p.worst)}</td><td>${p.alerts}</td><td class="mono">${esc(p.rules.join(", "))}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No open alerts.</td></tr>`}</tbody></table></div>
           <p class="muted" style="font-size:12.5px">Score: High 30, Medium 20, Watch 10 points per open alert (max 100). Start with the top of this list.</p>`;
+        return;
+      }
+      if (tab === "guide") {
+        const G = C.riskGuide || {}, groups = {};
+        Object.keys(G).forEach(k => { const g = (d.rules[k] || {}).group || "Other"; (groups[g] = groups[g] || []).push(k); });
+        body.innerHTML = `<div class="c-card" style="display:grid;gap:12px"><div><h3 style="margin:0 0 4px">Risk Academy: how to check each alert</h3><p class="muted" style="font-size:13px;margin:0">Step by step for every rule: what it means, what to check, what to ask the client, false alarms and when to confirm or dismiss. The same guide opens on every alert. Videos in Gujarati: <a href="${C.riskAcademyUrl}" target="_blank" rel="noopener">Risk Academy</a>.</p></div>
+          ${Object.entries(groups).map(([g, ks]) => `<div><div class="c-lab">${esc(g)}</div>${ks.map(k => `<details class="rk-guide" style="border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-top:8px"><summary>${esc(k)} ${esc((d.rules[k] || {}).name || "")} <span class="muted" style="font-weight:400;font-size:12.5px">· ${esc((d.rules[k] || {}).explain || "")}</span></summary>${C.riskGuideHtml(k)}</details>`).join("")}</div>`).join("")}</div>`;
         return;
       }
       if (tab === "trial") {
@@ -87,6 +95,7 @@
           <div style="font-size:13.5px;line-height:1.5">${esc(a.explain)}</div>
           <div><div class="c-lab">Evidence</div><div class="rk-ev">${a.evidence.map(x => `<div>${esc(x)}</div>`).join("")}</div></div>
           <div><div class="c-lab">Suggested next step</div><div class="rk-next">${esc(a.next)}</div></div>
+          ${C.riskGuideHtml && C.riskGuide[a.rule] ? `<details class="rk-guide" ${open ? "open" : ""}><summary>Step-by-step guide (Risk Academy)</summary>${C.riskGuideHtml(a.rule, { check: open })}${open ? '<button type="button" class="c-btn sm" id="rgNote" style="margin-top:8px">Add ticked steps to my note</button>' : ""}</details>` : ""}
           <div><div class="c-lab">Who</div><div class="rk-who"><span>Client</span><span><a href="${C.href("client/" + a.who.client_id)}"><b>${esc(a.who.name)}</b></a> · ${esc(a.who.email)}</span><span>Phone · country</span><span>${esc(a.who.phone)} · ${C.ctry ? C.ctry(a.who.country) : esc(a.who.country)}</span><span>KYC · client area</span><span>${esc(a.who.kyc)} · ${esc(a.who.status)}</span><span>MT5</span><span class="mono">${esc([...new Set([].concat(a.logins || [], a.who.logins || []))].join(", ") || "—")}${a.who.groups.length ? " · " + esc(a.who.groups.join(", ")) : ""}</span><span>Sales · partner</span><span>${esc(a.who.owner)}${a.who.partner ? " · IB " + esc(a.who.partner) : ""}</span>
             ${a.related.length ? `<span>Related</span><span>${a.related.map(x => x.kind === "client" ? `<a href="${C.href("client/" + x.id)}">${esc(x.label)}</a>` : esc(x.label)).join("<br>")}</span>` : ""}
             ${a.open_withdrawals.length ? `<span>Open withdrawals</span><span>${a.open_withdrawals.map(w => `<a href="${C.href("money", { type: "withdrawal", status: "open" })}" class="mono">${esc(w.reference)}</a> $${esc(w.amount)}`).join(" · ")}</span>` : ""}</div></div>
@@ -103,6 +112,12 @@
           <div><div class="c-lab">History</div>${a.log.map(g => `<div style="font-size:12.5px;padding:3px 0;border-bottom:1px dashed var(--line)"><span class="muted">${fDT(g.at)} · ${esc(g.by)}</span> ${esc(g.text)}</div>`).join("")}</div></div>`;
         $$("[data-open2]", box).forEach(b => b.addEventListener("click", () => detail(b.dataset.open2)));
         const form = $("#rkF", box); if (!form) return;
+        // guide ticks are remembered per alert in this browser; "Add to note" writes what was checked
+        const rgKey = "rg:" + id, rgGet = () => { try { return JSON.parse(localStorage.getItem(rgKey) || "[]"); } catch { return []; } };
+        $$("[data-rgstep]", box).forEach(c => { c.checked = rgGet().includes(Number(c.dataset.rgstep)); c.addEventListener("change", () => { try { localStorage.setItem(rgKey, JSON.stringify($$("[data-rgstep]", box).filter(x => x.checked).map(x => Number(x.dataset.rgstep)))); } catch {} }); });
+        const rgBtn = $("#rgNote", box); if (rgBtn) rgBtn.addEventListener("click", () => { const g = C.riskGuide[a.rule], done = $$("[data-rgstep]", box).filter(x => x.checked).map(x => g.steps[Number(x.dataset.rgstep)]);
+          if (!done.length) { toast("Tick the steps you checked first"); return; }
+          const t = form.elements.note; t.value = (t.value ? t.value.trim() + "\n" : "") + "Checked: " + done.map(x => x.replace(/\.$/, "")).join("; ") + "."; t.focus(); });
         $$("[data-a]", form).forEach(b => b.addEventListener("click", async () => {
           const act = b.dataset.a, note = form.elements.note.value.trim(), then = form.elements.then.value;
           if ((act === "confirm" || act === "dismiss") && note.length < 3) { toast("Write a short note first"); form.elements.note.focus(); return; }
