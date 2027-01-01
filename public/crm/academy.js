@@ -8,9 +8,9 @@
   let data = null, open = false, view = "list", cur = null, saveT = 0;
   const who = () => (C.isKyc && C.isKyc()) || (C.isMgr && C.isMgr());
   const canTeam = () => (C.isOps && C.isOps()) || (C.isMgr && C.isMgr());
-  const css = `#acBtn{position:fixed;left:18px;bottom:18px;z-index:60;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:10px 16px 10px 12px;background:#162040;color:#fff;font:700 13.5px/1 var(--font,Inter),sans-serif;box-shadow:0 8px 24px rgba(22,32,64,.3);cursor:pointer}
+  const css = `#acBtn{position:fixed;left:86px;bottom:18px;z-index:60;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:10px 16px 10px 12px;background:#162040;color:#fff;font:700 13.5px/1 var(--font,Inter),sans-serif;box-shadow:0 8px 24px rgba(22,32,64,.3);cursor:pointer}
     #acBtn .ic{font-size:18px}#acBtn small{background:#E2A23B;color:#162040;border-radius:999px;padding:3px 7px;font-weight:800}
-    #acPanel{position:fixed;left:18px;bottom:72px;z-index:61;width:min(460px,calc(100vw - 36px));max-height:min(720px,calc(100vh - 100px));display:flex;flex-direction:column;background:var(--card,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 48px rgba(22,32,64,.28);overflow:hidden}
+    #acPanel{position:fixed;left:86px;bottom:72px;z-index:61;width:min(460px,calc(100vw - 104px));max-height:min(720px,calc(100vh - 100px));display:flex;flex-direction:column;background:var(--card,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 48px rgba(22,32,64,.28);overflow:hidden}
     #acPanel header{padding:14px 16px;background:#162040;color:#fff;display:grid;gap:8px}#acPanel header b{font-size:15px}#acPanel .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.2)}#acPanel .bar i{display:block;height:100%;border-radius:3px;background:#E2A23B}
     #acPanel .tabs{display:flex;gap:6px}#acPanel .tabs button{border:0;border-radius:8px;padding:6px 10px;background:rgba(255,255,255,.12);color:#fff;font:600 12.5px sans-serif;cursor:pointer}#acPanel .tabs button.on{background:#fff;color:#162040}
     #acBody{overflow:auto;padding:12px;display:grid;gap:10px}.ac-ep{display:grid;grid-template-columns:120px 1fr;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px;cursor:pointer;background:none;text-align:left;font:inherit;color:inherit}
@@ -18,6 +18,7 @@
     .ac-st{display:inline-block;margin-top:5px;font:800 11px/1 sans-serif;border-radius:6px;padding:4px 7px}.ac-st.done{background:#E3F6EC;color:#127A4B}.ac-st.part{background:#FFF1D6;color:#8A5200}.ac-st.new{background:#E6EBF4;color:#1D3558}
     #acBody video{width:100%;border-radius:10px;background:#000}.ac-q{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:6px;font-size:13.5px}.ac-q label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
     .ac-q.ok{border-color:#7BC8A0;background:#F2FBF6}.ac-q.bad{border-color:#F2C4CA;background:#FFF7F8}.ac-t{width:100%;border-collapse:collapse;font-size:13px}.ac-t td,.ac-t th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}.ac-t th{color:var(--muted);font-size:11.5px;text-transform:uppercase}
+    @media(max-width:760px){#acBtn{left:12px;bottom:calc(70px + env(safe-area-inset-bottom,0px))}#acPanel{left:12px;bottom:calc(124px + env(safe-area-inset-bottom,0px));width:calc(100vw - 24px)}}
     @media print{#acBtn,#acPanel{display:none}}`;
   const pct = e => { const m = (data.me || {})[e.no]; return m ? (m.done ? 100 : m.dur ? Math.round(100 * m.pos / m.dur) : 0) : 0; };
   const doneN = () => data.episodes.filter(e => e.has_video && (data.me[e.no] || {}).done).length;
