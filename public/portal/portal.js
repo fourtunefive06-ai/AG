@@ -79,21 +79,29 @@
     return { el, close };
   }
   // Photos of documents are shrunk before upload; PDFs go as they are
+  // Any phone photo works: JPG/PNG/WebP pass as they are (shrunk if big); HEIC (iPhone), "image/jpg", files without a type
+  // and other image formats are redrawn as JPEG. If the browser can't read the format, the client gets a clear way out.
   function readFile(file) {
     return new Promise((res, rej) => {
       if (!file) return res(null);
-      if (!/^(image\/(png|jpeg|webp)|application\/pdf)$/.test(file.type)) return rej(new Error("Upload a photo (JPG, PNG) or a PDF."));
-      const rd = new FileReader(); rd.onerror = () => rej(new Error("Couldn't read that file."));
+      const name = file.name || "document", ext = ((name.match(/\.(\w+)$/) || [])[1] || "").toLowerCase(), type = String(file.type || "").toLowerCase();
+      const isPdf = type === "application/pdf" || ext === "pdf", isImg = type.startsWith("image/") || /^(jpe?g|jfif|png|webp|heic|heif|gif|bmp|tiff?)$/.test(ext);
+      if (!isPdf && !isImg) return rej(new Error("Upload a photo or a PDF of your document."));
+      const rd = new FileReader(); rd.onerror = () => rej(new Error("Couldn't read that file. Try another photo."));
       rd.onload = () => {
-        const data = rd.result;
-        if (file.type === "application/pdf" || data.length < 1.6e6) { if (data.length > 6.4e6) return rej(new Error("That PDF is over 4 MB. Try a smaller scan.")); return res({ name: file.name, data }); }
-        const img = new Image(); img.onerror = () => res({ name: file.name, data });
-        img.onload = () => { const k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res({ name: file.name.replace(/\.\w+$/, "") + ".jpg", data: c.toDataURL("image/jpeg", 0.85) }); };
+        const data = String(rd.result);
+        if (isPdf) { const pdf = data.replace(/^data:[^;,]*;/, "data:application/pdf;"); return pdf.length > 6.4e6 ? rej(new Error("That PDF is over 4 MB. Try a smaller scan or upload a photo.")) : res({ name, data: pdf }); }
+        if (/^data:image\/(png|jpeg|webp);base64,/.test(data) && data.length < 1.6e6) return res({ name, data });
+        const img = new Image();
+        img.onerror = () => rej(new Error("We couldn't read this photo format. Please choose a JPG or PNG photo (on iPhone: Settings › Camera › Formats › Most Compatible), or take a screenshot of the document and upload that."));
+        img.onload = () => { const k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res({ name: name.replace(/\.\w+$/, "") + ".jpg", data: c.toDataURL("image/jpeg", 0.85) }); };
         img.src = data;
       };
       rd.readAsDataURL(file);
     });
   }
+  // a failed upload is recorded on the client's timeline so operations can see who is stuck and why
+  const uploadProblem = (kind, file, err) => { try { rpc("uploadProblem", { kind, reason: String((err && err.message) || err || ""), type: (file && file.type) || "", size: (file && file.size) || 0, name: (file && file.name) || "" }).catch(() => {}); } catch {} };
   const ST = { paid: ["Received, crediting", "var(--cta)"], pending: ["Waiting", "var(--warn)"], first_approved: ["Being approved", "var(--warn)"], approved: ["Approved, sending", "var(--cta)"], completed: ["Done", "var(--up)"], rejected: ["Declined", "var(--down)"], cancelled: ["Cancelled", "var(--muted)"], requested: ["Being opened", "var(--warn)"], waiting_approval: ["Waiting for approval", "var(--warn)"], creating: ["Being opened…", "var(--cta)"], open: ["Active", "var(--up)"], closed: ["Closed", "var(--muted)"] };
   const pill = s => { const [l, c] = ST[s] || [s, "var(--muted)"]; return `<span class="pill" style="--c:${c}">${esc(l)}</span>`; };
   // MT5 connected (api mode): requests are approved, then opened in MT5 automatically
@@ -774,7 +782,7 @@
       const needDocs = p.kind === "company" && p.compliance !== "approved";
       pg.innerHTML = `<section class="card"><h3>Application received</h3><p class="muted" style="font-size:14px">Thank you. Our partnerships team reviews applications within 2 business days and emails you the decision.</p></section>
         ${needDocs ? `<section class="card"><h3>Company documents</h3><p class="muted" style="font-size:14px">Upload your company documents so compliance can review them.</p><div class="list" style="margin-top:10px">${d.doc_kinds.map(k => { const have = (p.docs || []).filter(x => x.kind === k.id); return `<div class="li"><div><b>${esc(k.label)}</b><small class="muted" style="display:block">${have.length ? have.map(x => esc(x.name) + " · " + esc(x.status)).join(", ") : "Not uploaded"}</small></div><label class="btn sm">Upload<input type="file" accept="image/*,application/pdf" data-kind="${esc(k.id)}" hidden></label></div>`; }).join("")}</div></section>` : ""}`;
-      $$("[data-kind]", pg).forEach(i => i.addEventListener("change", async () => { try { const f = await readFile(i.files[0]); if (!f) return; await rpc("uploadKyc", { kind: i.dataset.kind, name: f.name, data: f.data }); toast("Uploaded"); render(); } catch (e) { toast(e.message); } }));
+      $$("[data-kind]", pg).forEach(i => i.addEventListener("change", async () => { try { const f = await readFile(i.files[0]); if (!f) return; await rpc("uploadKyc", { kind: i.dataset.kind, name: f.name, data: f.data }); toast("Uploaded"); render(); } catch (e) { toast(e.message); uploadProblem(i.dataset.kind, i.files[0], e); i.value = ""; } }));
       return;
     }
     if (!(S.me.client.kyc.status === "approved")) { pg.innerHTML = `<section class="card"><h3>Become a partner</h3><p class="muted" style="font-size:14px">Before you can apply, your own documents must be verified.</p><a class="btn pri" href="#documents" style="margin-top:12px">Upload documents</a></section>`; return; }
@@ -809,7 +817,7 @@
       $$("[data-kind]", pg).forEach(inp2 => inp2.addEventListener("change", async () => {
         const f = inp2.files[0]; if (!f) return;
         try { const file = await readFile(f); toast("Uploading…"); const r = await rpc("uploadKyc", Object.assign(file, { kind: inp2.dataset.kind })); toast(r.kyc && r.kyc.status === "pending" ? "Thanks! Your documents are under review" : "Uploaded"); await reload(); }
-        catch (e) { toast(e.message); }
+        catch (e) { toast(e.message); uploadProblem(inp2.dataset.kind, f, e); inp2.value = ""; }
       }));
     },
   };
