@@ -79,6 +79,20 @@ h2{margin:0;font-size:23px}.sub{margin:5px 0 0;color:#5B6782;font-size:14.5px;li
 [hidden]{display:none!important}
 @media (max-width:640px){.hl{grid-template-columns:1fr 1fr 1fr;gap:8px}.hl div{padding:10px 12px}.hl b{font-size:18px}.hl span{font-size:11px}.side{padding:16px 18px 18px;gap:12px}h1{font-size:27px}.lede,.badge{display:none}.side .terms,.side .trust,.side .legal{display:none}.main{padding:0;align-items:flex-start}.card{border-radius:0;box-shadow:none;max-width:none;min-height:60vh}.g2.sm1{grid-template-columns:1fr}.docs{grid-template-columns:1fr}.doc{min-height:64px;flex-direction:row;justify-content:flex-start;padding:0 14px;text-align:left}.dl{grid-template-columns:1fr}}
 .mterms{display:none;font-size:13px;color:#3F4B66}.mterms summary{font-weight:700;color:#1D3558;cursor:pointer;min-height:32px}.mterms ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;line-height:1.45}.mterms li{display:grid;grid-template-columns:22px 1fr;gap:6px}@media (max-width:640px){.mterms{display:block}}
+
+/* Jan 2027 refresh: rounder cards, pill buttons, account picker with a clear recommendation */
+.main{background:#fff}
+.card{border-radius:26px;box-shadow:none;border:1px solid #E6EAF1}
+.cta{border-radius:999px}.ghost{border-radius:999px}
+.in{border-radius:12px}
+.opt{border-radius:16px}
+.code input{border-radius:14px}
+.pick.tp{grid-template-columns:1fr}
+.opt.type{position:relative;gap:4px;padding:16px 18px}
+.opt.type .pop{position:absolute;top:-10px;left:16px;font-style:normal;font-size:11px;font-weight:800;letter-spacing:.05em;background:#E8B04B;color:#14213D;border-radius:999px;padding:3px 9px}
+.opt.type .facts{font-weight:700;color:#14213D;font-size:12.5px}
+.opt.type.on{border-color:#14213D;background:#F7F9FC}
+@media (max-width:900px){.main{background:#F4F6FA}.card{border:0}}
 </style>
 </head>
 <body>
@@ -226,6 +240,8 @@ h2{margin:0;font-size:23px}.sub{margin:5px 0 0;color:#5B6782;font-size:14.5px;li
     });
   }
 
+  /* plain words for account types without a description (names used by our MT5 groups) */
+  function plainDesc(x) { var n = (x.id + " " + x.name).toLowerCase(); return /stp|standard|std/.test(n) ? "No commission: the only cost is the spread. Best for most traders." : /ecn|raw|pro/.test(n) ? "Tightest spreads plus a small commission per lot. For active traders." : /cent/.test(n) ? "Balance shown in cents, so you can trade very small while you learn." : /swap|islam/.test(n) ? "No overnight swap charges." : ""; }
   /* ---------- step 3: account ---------- */
   function account() {
     stop(); top();
@@ -234,8 +250,8 @@ h2{margin:0;font-size:23px}.sub{margin:5px 0 0;color:#5B6782;font-size:14.5px;li
     var t = T.find(function (x) { return x.id === S.type; }) || T[0]; S.type = t.id; if (!S.lev || t.leverages.indexOf(S.lev) < 0) S.lev = t.leverage_default;
     var levs = t.leverages.length ? t.leverages : [t.leverage_default];
     card.innerHTML = partnerBox() + stepsBar(2) +
-      '<h2>Pick your account</h2><form id="f" novalidate style="display:flex;flex-direction:column;gap:14px">' +
-      '<div class="pick">' + T.map(function (x, i) { return '<button type="button" class="opt type' + (x.id === t.id ? " on" : "") + '" data-t="' + esc(x.id) + '"><b>' + esc(x.name) + "</b>" + (x.desc ? "<span>" + esc(x.desc) + "</span>" : "") + (i === 0 ? "<small>Popular</small>" : "") + "</button>"; }).join("") + "</div>" +
+      '<h2>Which account suits you?</h2><p class="sub" style="margin-top:-8px">Your trading account is where your money sits and where you trade, in MetaTrader 5. Not sure? Most people start with the first one.</p><form id="f" novalidate style="display:flex;flex-direction:column;gap:14px">' +
+      '<div class="pick tp">' + T.map(function (x, i) { var d = x.desc || plainDesc(x), facts = [x.min_deposit ? "From " + (x.currency === "USC" ? x.min_deposit + " USC" : "$" + x.min_deposit) : "", x.leverages.length ? "Up to 1:" + Math.max.apply(null, x.leverages) : ""].filter(Boolean).join(" · "); return '<button type="button" class="opt type' + (x.id === t.id ? " on" : "") + '" data-t="' + esc(x.id) + '">' + (i === 0 && T.length > 1 ? '<em class="pop">MOST POPULAR</em>' : "") + "<b>" + esc(x.name) + "</b>" + (d ? "<span>" + esc(d) + "</span>" : "") + (facts ? '<span class="facts">' + esc(facts) + "</span>" : "") + "</button>"; }).join("") + "</div>" +
       '<div class="lb">Leverage<div class="levs">' + levs.map(function (l) { return '<button type="button" class="lev' + (l === S.lev ? " on" : "") + '" data-l="' + l + '">1:' + l + "</button>"; }).join("") + "</div></div>" +
       '<label class="lb">Create a password<input class="in" type="password" name="password" autocomplete="new-password" minlength="10"><span class="err"></span><span style="font-weight:500;font-size:12px;color:#5B6782">10+ characters with letters and numbers. For your client area login.</span></label>' +
       '<p class="err gerr" hidden></p><button class="cta" type="submit">Continue</button></form>';
