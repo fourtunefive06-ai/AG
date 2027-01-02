@@ -803,22 +803,86 @@
     });
   }
 
+  /* Documents: a 3-step checklist (ID, proof of address, selfie) with progress, "Saved" per file, clear errors,
+     and an explicit "Submit for review" (Jan 2027 redesign). Uploads are held until the client submits. */
+  const DOC_CSS = `.kv{display:grid;gap:12px;max-width:640px}.kv-head{background:var(--brand);color:#fff;border-radius:14px;padding:18px 20px;display:grid;gap:10px}
+    .kv-head h3{margin:0;font-size:18px;color:#fff}.kv-prog{display:flex;justify-content:space-between;font-size:13px;color:#C9D2E6}.kv-bar{height:8px;border-radius:4px;background:rgba(255,255,255,.18)}.kv-bar i{display:block;height:8px;border-radius:4px;background:#E8B04B;transition:width .3s}
+    .kv-step{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:12px}.kv-step.cur{border:2px solid var(--fg)}.kv-step.ok{border-color:color-mix(in srgb,var(--up) 45%,var(--line))}.kv-step.bad{border:2px solid var(--down)}
+    .kv-top{display:flex;gap:12px;align-items:flex-start}.kv-num{width:32px;height:32px;border-radius:16px;background:var(--navy-soft);color:var(--muted);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none}
+    .kv-step.cur .kv-num{background:var(--fg);color:var(--surface)}.kv-step.ok .kv-num{background:var(--up);color:#fff}.kv-t{font-weight:700;font-size:16px}.kv-d{font-size:13px;color:var(--muted);line-height:1.45;margin-top:2px}
+    .kv-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kv-btns .btn{min-height:48px;font-size:15px}.kv-saved{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kv-saved b{color:var(--up);font-size:13.5px}.kv-saved span{font-size:13px;color:var(--muted);flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .kv-up{border-radius:12px;background:var(--bg);padding:12px;display:grid;gap:8px;font-size:13px}.kv-up .kv-bar{background:var(--line)}.kv-up .kv-bar i{background:#2E6BD8;width:35%;animation:kvmove 1.2s ease-in-out infinite alternate}@keyframes kvmove{from{margin-left:0}to{margin-left:65%}}
+    @media (prefers-reduced-motion:reduce){.kv-up .kv-bar i{animation:none;width:100%}}
+    .kv-err{border-radius:12px;background:var(--warn-soft);padding:12px;font-size:13.5px;line-height:1.5}.kv-err b{display:block;margin-bottom:3px}
+    .kv-info{font-size:12.5px;color:var(--muted);line-height:1.5;padding:2px 4px}.kv-foot{position:sticky;bottom:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;box-shadow:0 -6px 18px rgba(20,33,61,.06)}
+    .kv-foot .btn{min-height:52px;font-size:16px;width:100%}.kv-foot label{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted);line-height:1.45}.kv-foot input{width:20px;height:20px;flex:none;margin:0}
+    .kv-tl{display:grid;gap:14px}.kv-tl div{display:flex;gap:12px;align-items:flex-start}.kv-dot{width:26px;height:26px;border-radius:13px;flex:none;border:2px solid var(--line);box-sizing:border-box}.kv-dot.done{background:var(--up);border-color:var(--up)}.kv-dot.now{background:#E8B04B;border-color:#E8B04B}
+    @media (max-width:900px){.kv-foot{bottom:calc(64px + env(safe-area-inset-bottom,0px))}}`;
+  const DOC_STEPS = [
+    { id: "kyc_id", t: "ID document", d: "Passport, national ID or driving licence. All 4 corners visible." },
+    { id: "kyc_address", t: "Proof of address", d: "Utility bill or bank statement from the last 3 months." },
+    { id: "kyc_selfie", t: "Selfie with your ID", d: "Hold your ID next to your face, in good light.", selfie: true },
+  ];
+  const docUi = { busy: {}, err: {}, back: false, agree: false };
   VIEWS.documents = {
     title: "Documents",
     render(pg) {
-      const me = S.me, k = me.client.kyc, docs = me.docs;
-      const rowFor = kk => { const mine = docs.filter(d => d.kind === kk.id).sort((a, b) => b.created_at.localeCompare(a.created_at)), last = mine[0];
-        return `<div class="doc"><div><b>${esc(kk.label)}</b>${kk.required ? ' <span class="muted" style="font-size:12px">required</span>' : ' <span class="muted" style="font-size:12px">optional</span>'}${last ? `<small class="muted" style="display:block">${esc(last.name)} · ${fDT(last.created_at)} · ${last.status === "approved" ? "approved" : last.status === "rejected" ? "not accepted" : "uploaded"}</small>` : ""}</div>
-          ${k.status === "approved" ? '<span class="pill" style="--c:var(--up)">Approved</span>' : `<label class="btn sm ${last && last.status !== "rejected" ? "" : "pri"}">${last && last.status !== "rejected" ? "Replace" : "Upload"}<input type="file" accept="image/*,application/pdf" data-kind="${esc(kk.id)}" hidden></label>`}</div>`; };
-      pg.innerHTML = `<section class="card"><h3>Verification ${kycPill(k.status)}</h3>
-          ${k.status === "approved" ? '<div class="note good">Your identity is verified. You can open live accounts, deposit and withdraw.</div>' : k.status === "pending" ? '<div class="note">Thanks, our compliance team is reviewing your documents. This usually takes a few hours on business days.</div>' : k.status === "rejected" || k.status === "resubmit" ? `<div class="note warn"><b>We couldn't accept your documents:</b> ${esc(k.reason || "")}. Please upload new ones.</div>` : '<p class="muted">Regulation requires us to confirm who you are before you trade. Upload clear photos or scans, with all four corners visible.</p>'}
-          <div class="docs" style="margin-top:8px">${me.kyc_kinds.map(rowFor).join("")}</div></section>
-        <section class="card"><h3>Tips for quick approval</h3><p class="muted" style="font-size:14px">• The name and address must match your profile. • Proof of address must be dated within the last 3 months (utility bill, bank statement, tax letter). • No screenshots of edited files; photos must be sharp and not cut off.</p></section>`;
-      $$("[data-kind]", pg).forEach(inp2 => inp2.addEventListener("change", async () => {
-        const f = inp2.files[0]; if (!f) return;
-        try { const file = await readFile(f); toast("Uploading…"); const r = await rpc("uploadKyc", Object.assign(file, { kind: inp2.dataset.kind })); toast(r.kyc && r.kyc.status === "pending" ? "Thanks! Your documents are under review" : "Uploaded"); await reload(); }
-        catch (e) { toast(e.message); uploadProblem(inp2.dataset.kind, f, e); inp2.value = ""; }
+      if (!document.getElementById("kvCss")) { const st = document.createElement("style"); st.id = "kvCss"; st.textContent = DOC_CSS; document.head.appendChild(st); }
+      const me = S.me, k = me.client.kyc || { status: "none" }, docs = me.docs || [];
+      const last = id => docs.filter(d => d.kind === id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+      const okDoc = id => { const d = last(id); return d && d.status !== "rejected" ? d : null; };
+      const done = DOC_STEPS.filter(x => okDoc(x.id)).length, back = okDoc("kyc_id_back");
+      const pill = k.status === "none" && done ? `<span class="pill" style="--c:#E8B04B">${done === DOC_STEPS.length ? "Ready to submit" : "In progress"}</span>` : kycPill(k.status);
+      const head = (sub, pct, right) => `<div class="kv-head"><h3>Verify your identity ${pill}</h3><div class="kv-prog"><span>${sub}</span><span>${right || ""}</span></div><div class="kv-bar"><i style="width:${pct}%;${pct >= 100 ? "background:#3DBE7A" : ""}"></i></div></div>`;
+      const sentList = () => DOC_STEPS.concat(back ? [{ id: "kyc_id_back", t: "Back of ID card" }] : []).map(x => { const d = last(x.id); return d ? `<div class="kv-saved"><b>✓</b><span><strong style="color:var(--fg)">${esc(x.t)}</strong> · ${esc(d.name)}</span></div>` : ""; }).join("");
+      if (k.status === "approved") {
+        pg.innerHTML = `<div class="kv">${head("All documents approved", 100, "")}<section class="card"><div class="note good">Your identity is verified. You can open live accounts, deposit and withdraw.</div><div style="display:grid;gap:8px;margin-top:12px">${sentList()}</div><p class="muted" style="font-size:13px;margin-top:10px">To update a document, contact support.</p></section></div>`;
+        return;
+      }
+      if (k.status === "pending") {
+        const at = k.submitted_at ? fDT(k.submitted_at) : "";
+        pg.innerHTML = `<div class="kv">${head("Documents received", 100, "Under review")}
+          <section class="card" style="text-align:center;display:grid;gap:8px;justify-items:center"><h3 style="margin:4px 0 0">Thanks, we have your documents</h3><p class="muted" style="margin:0;font-size:14.5px;line-height:1.55;max-width:440px">Our team is checking them now. This usually takes a few hours on business days. We'll email you the moment it's done.</p></section>
+          <section class="card"><div class="kv-tl"><div><span class="kv-dot done"></span><span><b>Documents sent</b><br><small class="muted">${esc(at)}</small></span></div><div><span class="kv-dot now"></span><span><b>Checking your identity</b><br><small class="muted">In progress</small></span></div><div><span class="kv-dot"></span><span><b style="color:var(--muted)">Open your live account</b><br><small class="muted">Available right after approval</small></span></div></div>
+          <div style="display:grid;gap:6px;margin-top:14px">${sentList()}</div></section>
+          <div class="row"><a class="btn pri" href="#accounts/new?kind=demo">Try a free demo while you wait</a><a class="btn" href="#support">Chat with us</a></div></div>`;
+        return;
+      }
+      const redo = k.status === "rejected" || k.status === "resubmit";
+      const curId = (DOC_STEPS.find(x => !okDoc(x.id)) || {}).id;
+      const picker = (kind, selfie) => `<div class="kv-btns"><label class="btn pri">${selfie ? "Take selfie" : "Take photo"}<input type="file" accept="image/*" capture="${selfie ? "user" : "environment"}" data-kvkind="${kind}" hidden></label><label class="btn">Choose file<input type="file" accept="image/*,application/pdf" data-kvkind="${kind}" hidden></label></div>`;
+      const stepHtml = (x, i) => {
+        const d = last(x.id), ok = okDoc(x.id), rej = d && d.status === "rejected", busy = docUi.busy[x.id], err = docUi.err[x.id];
+        const cls = ok ? "ok" : rej ? "bad" : x.id === curId ? "cur" : "";
+        let body = "";
+        if (busy) body = `<div class="kv-up"><div style="display:flex;justify-content:space-between"><b>${esc(busy)}</b><span class="muted">Uploading…</span></div><div class="kv-bar"><i></i></div><span class="muted">Keep this page open</span></div>`;
+        else if (ok) body = `<div class="kv-saved"><b>✓ Saved</b><span>${esc(ok.name)}</span><label class="btn sm">Change<input type="file" accept="image/*,application/pdf" data-kvkind="${x.id}" hidden></label></div>`;
+        else body = `${rej ? `<div class="kv-err" style="background:var(--down-soft)"><b>Please upload a new one</b>${esc(k.reason || "This document couldn't be accepted.")}</div>` : ""}${err ? `<div class="kv-err" role="alert"><b>We couldn't use this file</b>${esc(err)}</div>` : ""}${x.id === curId || rej || err ? picker(x.id, x.selfie) : `<div class="kv-btns"><label class="btn">Add<input type="file" accept="image/*,application/pdf" data-kvkind="${x.id}" hidden></label></div>`}`;
+        const extra = x.id === "kyc_id" && (ok || back) ? `<div style="border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px">${back ? `<div class="kv-saved"><b>✓ Back side saved</b><span>${esc(back.name)}</span><label class="btn sm">Change<input type="file" accept="image/*,application/pdf" data-kvkind="kyc_id_back" hidden></label></div>` : docUi.busy.kyc_id_back ? `<div class="kv-up"><b>Back side</b><div class="kv-bar"><i></i></div></div>` : `<label class="kv-info" style="cursor:pointer;color:#2E6BD8;font-weight:600;font-size:13.5px">+ My ID card has a back side: add it<input type="file" accept="image/*,application/pdf" data-kvkind="kyc_id_back" hidden></label>`}</div>` : "";
+        return `<div class="kv-step ${cls}"><div class="kv-top"><span class="kv-num">${ok ? "✓" : i + 1}</span><div><div class="kv-t">${esc(x.t)}</div><div class="kv-d">${esc(x.d)}</div></div></div>${body}${extra}</div>`;
+      };
+      const ready = done === DOC_STEPS.length;
+      pg.innerHTML = `<div class="kv">${head(`${done} of ${DOC_STEPS.length} done`, Math.max(4, Math.round(100 * done / DOC_STEPS.length)), ready ? "Ready to submit" : redo ? "New documents needed" : "About 2 minutes")}
+        ${redo && k.reason ? `<div class="note" style="background:var(--down-soft)"><b>Message from our team:</b> ${esc(k.reason)}</div>` : ""}
+        ${!redo && !done ? `<p class="muted" style="margin:0;font-size:14px;line-height:1.5">We need 3 photos to open your live account. Each one is saved the moment you add it, so you can stop and come back.</p>` : ""}
+        ${DOC_STEPS.map(stepHtml).join("")}
+        <div class="kv-info">Any phone photo works, iPhone photos too, or a PDF up to 4 MB. Your documents are encrypted and only used to verify you.</div>
+        <div class="kv-foot">${ready ? `<label><input type="checkbox" id="kvAgree" ${docUi.agree ? "checked" : ""}> These are my own documents, and the details match my profile.</label>` : ""}
+          <button class="btn ${ready ? "pri" : ""}" id="kvSubmit" type="button" ${ready ? "" : "disabled"}>${ready ? (redo ? "Send again for review" : "Submit for review") : `Submit for review · ${done} of ${DOC_STEPS.length}`}</button>
+          ${ready ? '<small class="muted" style="text-align:center">Usually checked within a few hours</small>' : ""}</div></div>`;
+      $$("[data-kvkind]", pg).forEach(inp => inp.addEventListener("change", async () => {
+        const f = inp.files[0], kind = inp.dataset.kvkind; if (!f) return;
+        delete docUi.err[kind]; docUi.busy[kind] = f.name || "Photo"; render();
+        try { const file = await readFile(f); await rpc("uploadKyc", Object.assign(file, { kind, hold: true })); delete docUi.busy[kind]; toast("Saved ✓"); await reload(); }
+        catch (e) { delete docUi.busy[kind]; docUi.err[kind] = e.message; uploadProblem(kind, f, e); render(); }
       }));
+      const ag = $("#kvAgree", pg); if (ag) ag.addEventListener("change", () => { docUi.agree = ag.checked; });
+      const sb = $("#kvSubmit", pg); if (sb) sb.addEventListener("click", async () => {
+        if (!ready) return; if (!docUi.agree) { toast("Please tick the box to confirm these are your own documents"); if (ag) ag.focus(); return; }
+        sb.disabled = true; sb.textContent = "Sending…";
+        try { await rpc("submitKyc"); docUi.agree = false; toast("Thanks! Your documents are under review"); await reload(); }
+        catch (e) { toast(e.message); sb.disabled = false; sb.textContent = "Submit for review"; }
+      });
     },
   };
   VIEWS.profile = {

@@ -688,7 +688,7 @@ async function sendClientLink(kind, to, firstName, token, strict = false) {
 }
 const PORTAL_RPC = {
   me: c => { const m = crm.portalMe(c); if (m.config.methods.some(x => x.gateway === "cyrafa")) { const st = cyrafa.status(); m.config.card = { currency: st.currency, rate: st.rate }; } return m; },
-  gatewayReturn: (c, id, r) => crm.portalGatewayReturn(c, id, r), updateProfile: (c, p) => crm.portalUpdateProfile(c, p), uploadProblem: (c, d) => crm.portalUploadProblem(c, d), uploadKyc: (c, f) => crm.portalUploadKyc(c, f), getFile: (c, id) => crm.portalGetFile(c, id),
+  gatewayReturn: (c, id, r) => crm.portalGatewayReturn(c, id, r), updateProfile: (c, p) => crm.portalUpdateProfile(c, p), uploadProblem: (c, d) => crm.portalUploadProblem(c, d), submitKyc: c => crm.portalSubmitKyc(c), uploadKyc: (c, f) => crm.portalUploadKyc(c, f), getFile: (c, id) => crm.portalGetFile(c, id),
   requestAccount: (c, p) => crm.portalRequestAccount(c, p), revealPassword: (c, id) => crm.portalRevealPassword(c, id),
   deposit: (c, d) => crm.portalDeposit(c, d), withdraw: (c, d) => crm.portalWithdraw(c, d), transfer: (c, d) => crm.portalTransfer(c, d), cancel: (c, id) => crm.portalCancel(c, id), track: (c, ev) => crm.portalTrack(c, ev), history: (c, f) => crm.portalHistory(c, f),
   totpBegin: c => crm.portalTotpBegin(c), totpEnable: (c, code) => crm.portalTotpEnable(c, code), totpDisable: (c, code) => crm.portalTotpDisable(c, code),
