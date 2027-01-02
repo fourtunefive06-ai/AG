@@ -85,7 +85,7 @@
     return new Promise((res, rej) => {
       if (!file) return res(null);
       const name = file.name || "document", ext = ((name.match(/\.(\w+)$/) || [])[1] || "").toLowerCase(), type = String(file.type || "").toLowerCase();
-      const isPdf = type === "application/pdf" || ext === "pdf", isImg = type.startsWith("image/") || /^(jpe?g|jfif|png|webp|heic|heif|gif|bmp|tiff?)$/.test(ext);
+      const isPdf = type === "application/pdf" || ext === "pdf", isImg = type.startsWith("image/") || /^(jpe?g|jfif|png|webp|heic|heif|gif|bmp|tiff?)$/.test(ext) || (!type && !isPdf); // in-app browsers (WhatsApp, Instagram) often send no type
       if (!isPdf && !isImg) return rej(new Error("Upload a photo or a PDF of your document."));
       const rd = new FileReader(); rd.onerror = () => rej(new Error("Couldn't read that file. Try another photo."));
       rd.onload = () => {
