@@ -181,7 +181,7 @@ h2{margin:0;font-size:23px}.sub{margin:5px 0 0;color:#5B6782;font-size:14.5px;li
   /* ---------- step 1: details ---------- */
   function details() {
     stop();
-    var C = (window.ABSEL_COUNTRIES || { list: [] }).list.slice().sort(function (a, b) { return a[0].localeCompare(b[0]); }), d = S.d || {};
+    var C = (window.ABSEL_COUNTRIES || { list: [] }).list.slice().sort(function (a, b) { return a[0].localeCompare(b[0]); }), d = S.d || ss.get("ag_prefill") || {}; // details typed in the website form carry over
     var wa = CFG.channels && CFG.channels.whatsapp, ch = S.channel === "whatsapp" && wa ? "whatsapp" : "email";
     card.innerHTML = partnerBox() + stepsBar(0) +
       '<div><h2>Start with your details</h2><p class="sub">As they appear on your ID.</p></div>' +
@@ -355,7 +355,7 @@ h2{margin:0;font-size:23px}.sub{margin:5px 0 0;color:#5B6782;font-size:14.5px;li
   /* ---------- start ---------- */
   api("config" + (ib ? "?ib=" + encodeURIComponent(ib) : "")).then(function (c) {
     CFG = c; loadTracking(c.tracking); side();
-    if (!c.enabled) { card.innerHTML = '<h2>Sign-up is paused right now</h2><p class="sub">You can still open an account in the client area.</p><a class="cta" href="/portal/#register" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Open an account</a>'; return; }
+    if (!c.enabled) { card.innerHTML = '<h2>Sign-up is paused right now</h2><p class="sub">You can still open an account in the client area.</p><a class="cta" href="/portal/#register?classic=1" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Open an account</a>'; return; }
     if (S.step === "code" && S.token) return code();
     if (S.step === "account" && S.token) return account();
     if (S.step === "kyc" || S.step === "wait" || S.step === "done") return api("status").then(function (st) { if (st.account && st.account.status === "open" && st.account.login) return done(st); if (st.kyc === "pending" && st.kyc_sent_at) { S.sent_at = S.sent_at || Date.parse(st.kyc_sent_at); return wait(st); } if (st.kyc === "approved") return wait(st); kyc(); }, function () { S = {}; save(); details(); });
