@@ -298,6 +298,7 @@ const RPC = {
   listTemplates: u => crm.listTemplates(u), saveTemplate: (u, t) => crm.saveTemplate(u, t), deleteTemplate: (u, id) => crm.deleteTemplate(u, id),
   listAutomations: u => crm.listAutomations(u), saveAutomation: (u, a) => crm.saveAutomation(u, a), deleteAutomation: (u, id) => crm.deleteAutomation(u, id),
   listNotifications: u => crm.listNotifications(u), markRead: (u, ids) => crm.markRead(u, ids),
+  bannersView: u => crm.bannersView(u), saveBanners: (u, l) => crm.saveBanners(u, l),
   getSettings: u => Object.assign(crm.getSettings(), { channels: channels.status(), integrations: integrations() }), saveSettings: (u, p) => crm.saveSettings(u, p),
   importLeads: (u, rows, o) => crm.importLeads(u, rows, o), listBatches: u => crm.listBatches(u), bulkReassign: (u, p) => crm.bulkReassign(u, p), findLeadsByList: (u, t) => crm.findLeadsByList(u, t), mergeAllDuplicates: (u, o) => crm.mergeAllDuplicates(u, o), exportLeads: (u, f) => crm.exportLeads(u, f),
   adminUserAction: (u, id, action) => crm.adminUserAction(u, id, action), listLogins: (u, f) => crm.listLogins(u, f),
@@ -1385,6 +1386,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/crm/password" && m === "POST") return await changePassword(req, res);
     if (p === "/api/crm/logout" && m === "POST") return send(res, 200, { ok: true }, { "Set-Cookie": cookie("", 0) });
     if (p === "/api/crm/rpc" && m === "POST") return await rpc(req, res);
+    if (p.startsWith("/api/portal/banner/") && (m === "GET" || m === "HEAD")) { const im = crm.bannerImage(p.slice(19).replace(/[^A-Za-z0-9_-]/g, "")); if (!im) return send(res, 404, "Not found"); res.writeHead(200, { ...SEC, "Content-Type": im.type, "Content-Length": im.data.length, "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" }); return res.end(m === "HEAD" ? undefined : im.data); }
     if (p.startsWith("/api/portal/") && m === "POST") return await portal(req, res, p.slice(12));
     if (p.startsWith("/api/")) return send(res, 404, { ok: false, error: "Not found" });
     if (/^\/r\/[A-Za-z0-9]{4,12}(\/[^/]{0,60})?\/?$/.test(p) && m === "GET") return referral(req, res, p, url);

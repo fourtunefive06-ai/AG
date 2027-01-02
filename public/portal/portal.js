@@ -41,8 +41,12 @@
     out: I('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>'),
     user: I('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'), ptn: I('<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20a5.5 5.5 0 0 1 11 0M13.5 19a4 4 0 0 1 8 0"/>'), help: I('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/>'),
   };
-  const NAV = [["home", "Dashboard", "home"], ["accounts", "Accounts", "acc"], ["deposit", "Deposit", "dep"], ["withdraw", "Withdraw", "wd"], ["transfer", "Transfer", "tr"], ["history", "Transactions", "hist"], ["documents", "Documents", "doc"], ["profile", "Profile & security", "user"], ["support", "Help", "help"]];
-  const TABS = ["home", "accounts", "deposit", "history", "profile"];
+  IC.money = I('<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h2M3 10h18"/>'); IC.trade = I('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'); IC.plus = I('<path d="M12 5v14M5 12h14"/>');
+  IC.chev = I('<path d="M9 6l6 6-6 6"/>'); IC.shield = I('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'); IC.lock = I('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'); IC.x = I('<path d="M6 6l12 12M18 6L6 18"/>'); IC.app = I('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>');
+  // Jan 2027: 4 main areas (Deriv-style). Every older page still exists and belongs to one of them.
+  const NAV = [["home", "Home", "home"], ["accounts", "Accounts", "acc"], ["money", "Money", "money"]];
+  const AREA = { home: "home", accounts: "accounts", money: "money", deposit: "money", withdraw: "money", transfer: "money", history: "money", cardresult: "money", me: "me", profile: "me", documents: "me", support: "me", partner: "partner" };
+  const TABS = [["home", "Home", "home"], ["accounts", "Accounts", "acc"], ["money", "Money", "money"], ["me", "Profile", "user"]];
   function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 3600); }
   const fld = (label, inner, cls = "") => `<label class="fld ${cls}"><span>${esc(label)}</span>${inner}</label>`;
   const inp = (name, val = "", attrs = "") => `<input class="in" name="${name}" value="${esc(val)}" ${attrs}>`;
@@ -200,7 +204,7 @@
       return;
     }
     const was = S.signedOut; S.signedOut = false;
-    authLayout(`${was ? '<div class="note good" role="status"><b>You\'ve signed out.</b> Your session on this device has ended.</div>' : ""}<div><h2>Sign in</h2><p class="sub">New to Absel Global? <a href="#register">Open an account</a></p></div>
+    authLayout(`${was ? '<div class="note good" role="status"><b>You\'ve signed out.</b> Your session on this device has ended.</div>' : ""}<div><h2>Sign in</h2><p class="sub">New to Absel Global? <a href="/start">Open an account</a></p></div>
       <form id="f" class="grid2" novalidate>
         ${fld("Email", inp("email", "", 'type="email" autocomplete="username"'), "full")}${fld("Password", inp("password", "", 'type="password" autocomplete="current-password"'), "full")}
         <div class="full" id="codeBox" hidden>${fld("6-digit code from your authenticator app", inp("code", "", 'inputmode="numeric" autocomplete="one-time-code" maxlength="6"'))}</div>
@@ -227,24 +231,26 @@
 
   /* ------------------------------------------------------------- app shell */
   function shell(r) {
-    const me = S.me, c = me.client, cur = r.path.split("/")[0], ini = ((c.first_name || "")[0] || "") + ((c.last_name || "")[0] || "");
+    const me = S.me, c = me.client, cur = r.path.split("/")[0], area = AREA[cur] || "home", ini = ((c.first_name || "")[0] || "") + ((c.last_name || "")[0] || "");
+    const partner = me.ib && me.ib.status !== "none" && me.ib.status !== "rejected";
+    const logo = (h, cls) => `<img class="${cls} lg-c" src="/assets/absel-global-logo.png" alt="Absel Global" width="${Math.round(h * 2.37)}" height="${h}"><img class="${cls} lg-w" src="/assets/absel-global-logo-white.png" alt="" aria-hidden="true" width="${Math.round(h * 2.37)}" height="${h}">`;
     root.innerHTML = `<div class="app">
-      <nav class="side" aria-label="Client area"><a class="logo" href="#home"><img src="/assets/absel-global-logo-white.png" alt="Absel Global" width="109" height="46"></a>
-        ${NAV.concat(me.ib && me.ib.status !== "none" ? [["partner", "Partner portal", "ptn"]] : []).map(([k, l, ic]) => `<a class="nv ${cur === k ? "on" : ""}" href="#${k}">${IC[ic]}<span>${l}</span></a>`).join("")}
-        ${standalone() ? "" : `<a class="nv" href="#install" id="instSide" role="button">${I('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 8v7M9 12l3 3 3-3"/>')}<span>Install the app</span></a>`}
-        <div class="me"><span class="av" aria-hidden="true">${esc(ini)}</span><b>${esc(c.first_name)} ${esc(c.last_name)}</b><span>${esc(c.email)}</span><button class="out" type="button" data-out>${IC.out}Sign out</button></div></nav>
-      <div class="main"><header class="top"><img class="tlogo" src="/assets/absel-global-logo-white.png" alt="Absel Global" width="85" height="36"><h1 id="ttl"></h1><span class="sp"></span><a class="btn sm pri" href="#deposit">${IC.dep.replace("<svg", '<svg width="16" height="16"')} Deposit</a>
+      <nav class="side" aria-label="Client area"><a class="logo" href="#home">${logo(44, "")}</a>
+        ${NAV.concat(partner ? [["partner", "Partner", "ptn"]] : []).map(([k, l, ic]) => `<a class="nv ${area === k ? "on" : ""}" href="#${k}">${IC[ic]}<span>${l}</span></a>`).join("")}
+        <div class="appc"><b>Trade on your phone</b><span>MetaTrader 5${standalone() ? "" : " and the Absel Global app"}</span><div class="row" style="gap:6px">${platformLinks(true)}${standalone() ? "" : '<button class="btn sm" type="button" id="instSide">Install app</button>'}</div></div>
+        <a class="meb ${area === "me" ? "on" : ""}" href="#me"><span class="av" aria-hidden="true">${esc(ini)}</span><span>${esc(c.first_name)} ${esc(c.last_name)}</span></a></nav>
+      <div class="main"><header class="top">${logo(34, "tlogo")}<h1 id="ttl"></h1><span class="sp"></span><a class="btn sm hb" href="#support">${IC.help.replace("<svg", '<svg width="16" height="16"')} Help</a><a class="btn sm pri" href="#deposit">${IC.dep.replace("<svg", '<svg width="16" height="16"')} Deposit</a>
         <div class="um"><button type="button" id="umBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu"><span class="av" aria-hidden="true">${esc(ini)}</span><span class="nm">${esc(c.first_name)}</span>${I('<path d="M6 9l6 6 6-6"/>')}</button>
           <div class="shade" id="umShade" hidden></div>
           <div class="menu" id="umMenu" role="menu" hidden><div class="who"><b>${esc(c.first_name)} ${esc(c.last_name)}</b>${esc(c.email)}</div>
             <a role="menuitem" href="#profile">${IC.user}Profile &amp; security</a>
-            ${me.ib && me.ib.status !== "none" ? `<a role="menuitem" href="#partner">${IC.ptn}Partner portal</a>` : ""}
+            ${partner ? `<a role="menuitem" href="#partner">${IC.ptn}Partner portal</a>` : ""}
             <a role="menuitem" href="#documents">${IC.doc}Documents</a>
             <a role="menuitem" href="#support">${IC.help}Help &amp; support</a>
             <hr><button role="menuitem" type="button" class="so" data-out>${IC.out}Sign out</button></div></div></header>
         <div class="page" id="pg"><div class="loading">Loading…</div></div>
         <footer class="foot"><p>${esc(me.config.legal_line)}</p><p><b>Risk warning:</b> ${esc(me.config.risk_warning)}</p></footer></div>
-      <nav class="tabbar" aria-label="Main">${NAV.filter(n => TABS.includes(n[0])).map(([k, l, ic]) => `<a class="${cur === k ? "on" : ""}" href="#${k}">${IC[ic]}<span>${k === "profile" ? "Profile" : k === "history" ? "History" : l}</span></a>`).join("")}</nav></div>`;
+      <nav class="tabbar" aria-label="Main">${TABS.map(([k, l, ic]) => `<a class="${area === k ? "on" : ""}" href="#${k}">${IC[ic]}<span>${l}</span></a>`).join("")}</nav></div>`;
     // account menu (top bar; a bottom sheet on phones) and sign out, with a confirmation
     const um = $("#umMenu"), ub = $("#umBtn"), sh = $("#umShade");
     const umSet = open => { um.hidden = !open; sh.hidden = !open; ub.setAttribute("aria-expanded", open ? "true" : "false"); if (open) { const f = $("a,button", um); if (f) f.focus(); } };
@@ -372,38 +378,76 @@
   /* ------------------------------------------------------------- views */
   const VIEWS = {};
   VIEWS.home = {
-    title: "Dashboard",
+    title: "Home",
     render(pg) {
-      const me = S.me, c = me.client, live = liveAccs(), k = c.kyc.status;
-      const steps = [
-        ["Confirm email", !!c.email_verified_at, c.email_verified_at ? "Done" : "Check your inbox", "#profile"],
-        ["Upload documents", k === "approved", k === "approved" ? "Verified" : k === "pending" ? "Under review" : k === "rejected" || k === "resubmit" ? "New documents needed" : "ID and proof of address", "#documents"],
-        ["Open live account", me.accounts.some(a => a.kind === "live" && a.status === "open"), me.accounts.some(a => a.kind === "live" && a.status === "open") ? "Done" : me.accounts.some(a => a.kind === "live" && a.status === "requested") ? "Being opened" : "Choose your account", "#accounts/new"],
-        ["Fund your account", me.totals.deposits > 0, me.totals.deposits > 0 ? "Done" : "Card, bank, USDT, e-wallets", "#deposit"],
-      ];
-      const nowIdx = steps.findIndex(s => !s[1]);
-      const recent = me.payments.slice(0, 6);
-      pg.innerHTML = `${nowIdx >= 0 ? `<section class="hero"><div><h2>Welcome, ${esc(c.first_name)}</h2><p>${nowIdx === 0 ? "Confirm your email to get started." : nowIdx === 1 ? "Upload your documents so we can open your live account." : nowIdx === 2 ? "You're verified. Open your live trading account." : "Your account is ready. Make your first deposit to start trading."}</p></div>
-          <div class="steps">${steps.map((s, i) => `<a class="step ${s[1] ? "done" : i === nowIdx ? "now" : ""}" href="${s[3]}"><i>${s[1] ? "✓ DONE" : "STEP " + (i + 1)}</i><b>${esc(s[0])}</b><small>${esc(s[2])}</small></a>`).join("")}</div>
-          ${nowIdx === 0 ? '<div><button class="btn sm" id="resend">Send the email again</button></div>' : ""}</section>` : ""}
-        ${me.config.phone_otp && !c.phone_verified_at ? `<div class="note" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>Confirm your mobile number.</b> We'll send a 6-digit code to ${esc(c.dial_code + " " + c.phone)} on WhatsApp.</span><button class="btn sm pri" type="button" data-phone-otp>Confirm by WhatsApp</button></div>` : ""}
-        ${k === "rejected" || k === "resubmit" ? `<div class="note warn"><b>Documents not accepted:</b> ${esc(c.kyc.reason || "")} <a href="#documents">Upload new ones</a></div>` : ""}
-        <div class="kpis"><div class="kpi"><span>Balance (live accounts)</span><b>${money(me.totals.balance)}</b><small>${live.some(a => a.balance_at) ? "Updated " + fDT(live.map(a => a.balance_at).filter(Boolean).sort().pop()) : "Live figures are in MT5"}</small></div>
-          <div class="kpi"><span>Total deposited</span><b>${money(me.totals.deposits)}</b></div><div class="kpi"><span>Total withdrawn</span><b>${money(me.totals.withdrawals)}</b></div><div class="kpi"><span>Requests in progress</span><b>${me.totals.pending}</b><small><a href="#history">See transactions</a></small></div></div>
-        <div class="cols"><div style="display:grid;gap:20px">
-          <section class="card"><h3>Your accounts <span class="sp"></span><a class="btn sm" href="#accounts/new">Open account</a></h3>${me.accounts.filter(a => a.status !== "rejected").length ? me.accounts.filter(a => a.status !== "rejected").map(accCard).join("") : `<div class="empty"><b>No trading accounts yet</b>Open a live account, or try a free demo first.</div>`}</section>
-          <section class="card"><h3>Recent transactions <span class="sp"></span><a class="btn sm" href="#history">All</a></h3>${recent.length ? `<div class="list">${recent.map(txRow).join("")}</div>` : '<div class="empty">No transactions yet.</div>'}</section>
-        </div><div style="display:grid;gap:20px">
-          ${me.bonus && ["credited", "traded"].includes(me.bonus.status) ? `<section class="card"><h3>$${me.bonus.amount} funded account</h3><p class="muted" style="font-size:14px">Trade it live. Profit can be withdrawn after ${me.bonus.min_lots} lots, up to $${me.bonus.max_profit}. The $${me.bonus.amount} itself can't be withdrawn.</p><div class="acc" style="margin-top:12px"><dl><div><dt>Account</dt><dd>${esc(me.bonus.account_id)}</dd></div><div><dt>Lots</dt><dd>${me.bonus.lots} / ${me.bonus.min_lots}</dd></div><div><dt>Profit</dt><dd>${money(me.bonus.profit)}</dd></div><div><dt>Ends</dt><dd>${fDate(me.bonus.expires_at)}</dd></div></dl></div></section>` : ""}
-          ${partnerCard(me)}
-          ${me.manager ? `<section class="card"><h3>Your account manager</h3><div class="mgr"><div class="av">${esc(me.manager.name.split(" ").map(x => x[0]).join("").slice(0, 2))}</div><div><b>${esc(me.manager.name)}</b><br><span class="muted" style="font-size:13px">${esc(me.manager.email || "")}</span></div></div><div class="row" style="margin-top:12px">${me.manager.phone ? `<a class="btn sm" href="https://wa.me/${esc(me.manager.phone.replace(/\D/g, ""))}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="tel:${esc(me.manager.phone.replace(/[^\d+]/g, ""))}">Call</a>` : ""}${me.manager.email ? `<a class="btn sm" href="mailto:${esc(me.manager.email)}">Email</a>` : ""}</div></section>` : ""}
-          <section class="card"><h3>Download MetaTrader 5</h3><p class="muted" style="font-size:14px">Sign in with the login and server shown on your account.</p><div class="dl" style="margin-top:12px">${platformLinks()}</div></section>
-        </div></div>`;
-      wireAccCards(pg); $$("[data-phone-otp]", pg).forEach(b => b.addEventListener("click", phoneOtp));
+      const me = S.me, c = me.client, live = liveAccs(), k = c.kyc.status, accs = me.accounts.filter(a => a.status !== "rejected");
+      const liveOpen = me.accounts.some(a => a.kind === "live" && a.status === "open"), liveReq = me.accounts.some(a => a.kind === "live" && ["requested", "creating"].includes(a.status));
+      // the one next thing to do (same order as before: email, documents, live account, first deposit)
+      const nx = !c.email_verified_at ? { t: "Confirm your email", d: "Check your inbox for our link. We can open your live account after that.", btn: "Send it again", id: "resend" }
+        : k === "rejected" || k === "resubmit" ? { t: "New documents needed", d: c.kyc.reason || "Please upload new photos of your documents.", btn: "Upload", href: "#documents", cls: "red" }
+        : k === "none" ? { t: "Verify your ID", d: "A selfie and a photo of your ID. Then we open your live account.", btn: "Verify now", href: "#documents" }
+        : k === "pending" ? { t: "We're checking your documents", d: "Usually within a few hours. We'll message you when you're approved.", btn: "See status", href: "#documents" }
+        : !liveOpen ? (liveReq ? { t: "Your live account is being opened", d: "We'll email you the MT5 login as soon as it's ready.", btn: "Accounts", href: "#accounts" } : { t: "Open your live account", d: "You're verified. Choose an account: it takes a minute.", btn: "Open account", href: "#accounts/new" })
+        : !(me.totals.deposits > 0) ? { t: "Add money to start trading", d: "From your live account's minimum. UPI, bank, card or USDT.", btn: "Deposit", href: "#deposit", cls: "green" } : null;
+      const steps = [["Verify ID", k === "approved"], ["Live account", liveOpen], ["Add money", me.totals.deposits > 0]], nowI = steps.findIndex(x => !x[1]);
+      const hidden = ls.get("ag_bn_hidden") || [], bns = (me.banners || []).filter(b => !hidden.includes(b.id));
+      const bonus = me.bonus && ["credited", "traded"].includes(me.bonus.status) ? me.bonus : null;
+      const recent = me.payments.slice(0, 5), web = (me.config.platform_links || {}).web;
+      const bnHtml = b => `<${b.link ? `a href="${esc(b.link)}"${/^https:/.test(b.link) ? ' target="_blank" rel="noopener"' : ""}` : "div"} class="bnr ${esc(b.style)}" data-bn="${esc(b.id)}">${b.image ? `<img src="${esc(b.image)}" alt="">` : ""}<div style="flex:1;min-width:0"><b>${esc(b.title)}</b>${b.text ? `<small>${esc(b.text)}</small>` : ""}</div>${b.cta && b.link ? `<span class="go">${esc(b.cta)}</span>` : ""}<button type="button" class="x" data-bnx="${esc(b.id)}" aria-label="Hide this offer">${IC.x}</button></${b.link ? "a" : "div"}>`;
+      const main = `
+        <section class="bal"><div class="row" style="align-items:flex-start;gap:16px"><div style="flex:1;min-width:210px"><div class="l">Total balance · live accounts</div><div class="v">${money(me.totals.balance)}</div><div class="s">${live.some(a => a.balance_at) ? "Updated " + fDT(live.map(a => a.balance_at).filter(Boolean).sort().pop()) : liveOpen ? "Live figures are in MetaTrader 5" : "Your live account balance shows here"}</div></div>
+          ${liveOpen ? `<a class="btn trade" href="${web ? esc(web) : "#accounts"}" ${web ? 'target="_blank" rel="noopener"' : ""}>${IC.trade.replace("<svg", '<svg width="18" height="18"')} Trade in MetaTrader 5</a>` : ""}</div>
+          <div class="qa"><a href="#deposit"><span>${IC.dep}</span>Deposit</a><a href="#withdraw"><span>${IC.wd}</span>Withdraw</a><a href="#transfer"><span>${IC.tr}</span>Transfer</a><a href="#accounts/new"><span>${IC.plus}</span>New account</a></div></section>
+        ${me.config.phone_otp && !c.phone_verified_at ? `<div class="note" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>Confirm your mobile number.</b> We'll send a 6-digit code to ${esc(c.dial_code + " " + c.phone)} on WhatsApp.</span><button class="btn sm pri" type="button" data-phone-otp>Send code</button></div>` : ""}
+        ${nx ? `<${nx.href ? `a href="${nx.href}"` : "div"} class="nstep ${nx.cls || ""}"><span class="ic">${nx.cls === "green" ? IC.dep : nx.cls === "red" ? IC.doc : I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}</span><span style="flex:1;min-width:0"><b>${esc(nx.t)}</b><small>${esc(nx.d)}</small></span>${nx.id ? `<button class="btn sm" type="button" id="${nx.id}">${esc(nx.btn)}</button>` : `<span class="btn sm">${esc(nx.btn)}</span>`}</${nx.href ? "a" : "div"}>` : ""}
+        ${nowI >= 0 ? `<div class="trk" aria-label="Your progress">${steps.map((x, i) => `<div class="t ${x[1] ? "done" : i === nowI ? "now" : ""}"><i>${x[1] ? "✓" : i + 1}</i><b>${x[0]}</b></div>`).join("")}</div>` : ""}
+        ${bns.length ? `<div id="bnBox">${bnHtml(bns[0])}</div>${bns.length > 1 ? `<div class="dots" role="tablist" aria-label="Offers">${bns.map((b, i) => `<button type="button" role="tab" aria-label="Offer ${i + 1} of ${bns.length}" class="${i ? "" : "on"}" data-bi="${i}"></button>`).join("")}</div>` : ""}` : ""}
+        <section class="card"><h3>Recent activity <span class="sp"></span><a class="btn sm" href="#history">All</a></h3>${recent.length ? `<div class="list">${recent.map(txRow).join("")}</div>` : '<div class="empty"><b>No transactions yet</b>Your deposits and withdrawals show here.</div>'}</section>`;
+      const rail = `
+        <section class="card"><h3>Your accounts <span class="sp"></span><a class="btn sm" href="#accounts">See all</a></h3>${accs.length ? accs.slice(0, 4).map(a => `<a class="racc" href="#accounts"><span class="bd ${a.kind === "demo" ? "demo" : ""}">${a.kind === "demo" ? "DEMO" : "MT5"}</span><span style="flex:1;min-width:0"><b>${esc(a.type_name)}${a.login ? " · " + esc(a.login) : ""}</b><small>${a.kind === "demo" ? "Practice" : "Live"}${a.leverage ? " · 1:" + esc(a.leverage) : ""} · ${a.status === "open" ? "Open" : esc(({ requested: "Requested", creating: "Being opened", closed: "Closed" })[a.status] || a.status)}</small></span>${a.status === "open" && (a.kind === "live" || a.balance != null) ? `<span class="amt">${money(a.balance || 0)}</span>` : ""}</a>`).join("") : '<div class="empty" style="padding:14px 0"><b>No accounts yet</b></div>'}
+          <a class="btn sm block" href="#accounts/new" style="margin-top:12px">${accs.length ? "Open another account" : "Open an account"}</a></section>
+        ${bonus ? `<section class="card"><h3>$${esc(bonus.amount)} bonus account <span class="sp"></span><small>${esc(Number(bonus.lots || 0).toFixed(2))} of ${esc(bonus.min_lots)} lots</small></h3><div class="bar"><i style="width:${Math.min(100, Math.round(100 * (Number(bonus.lots) || 0) / (Number(bonus.min_lots) || 1)))}%"></i></div><p class="muted" style="font-size:13.5px;margin-top:10px">Profit can be withdrawn after ${esc(bonus.min_lots)} lots, up to $${esc(bonus.max_profit)}.${bonus.expires_at ? " Ends " + fDate(bonus.expires_at) + "." : ""}</p></section>` : ""}
+        ${partnerCard(me)}
+        ${me.manager ? `<section class="card"><h3>Your account manager</h3><div class="mgr"><div class="av">${esc(me.manager.name.split(" ").map(x => x[0]).join("").slice(0, 2))}</div><div style="flex:1"><b>${esc(me.manager.name)}</b><br><span class="muted" style="font-size:13px">Here to help with accounts and payments</span></div></div></section>` : ""}
+        <section class="card"><h3>Download MetaTrader 5</h3><p class="muted" style="font-size:14px">Log in with the login and server on your account.</p><div class="dl" style="margin-top:12px">${platformLinks()}</div></section>`;
+      pg.innerHTML = `<div class="hgrid"><div>${main}</div><div>${rail}</div></div>`;
+      // banners: one at a time, dots to switch, hide one for good on this device
+      let bi = 0; const bnShow = i => { bi = i; const bx = $("#bnBox", pg); if (!bx) return; bx.innerHTML = bnHtml(bns[i]); $$("[data-bi]", pg).forEach(d => d.classList.toggle("on", +d.dataset.bi === i)); wireBn(); };
+      function wireBn() { $$("[data-bnx]", pg).forEach(x => x.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); const h = ls.get("ag_bn_hidden") || []; h.push(x.dataset.bnx); ls.set("ag_bn_hidden", h.slice(-50)); bns.splice(bi, 1); if (!bns.length) { const bx = $("#bnBox", pg); if (bx) bx.remove(); const d = $(".dots", pg); if (d) d.remove(); return; } const d = $(".dots", pg); if (d) { if (bns.length < 2) d.remove(); else d.innerHTML = bns.map((b, i) => `<button type="button" role="tab" aria-label="Offer ${i + 1} of ${bns.length}" data-bi="${i}"></button>`).join(""); $$("[data-bi]", pg).forEach(b => b.addEventListener("click", () => bnShow(+b.dataset.bi))); } bnShow(Math.min(bi, bns.length - 1)); })); }
+      $$("[data-bi]", pg).forEach(b => b.addEventListener("click", () => bnShow(+b.dataset.bi))); wireBn();
+      $$("[data-phone-otp]", pg).forEach(b => b.addEventListener("click", phoneOtp));
       const rs = $("#resend"); if (rs) rs.addEventListener("click", async () => { try { const d = await post("resend"); toast("Sent. Check your inbox and spam folder"); devLink(d.dev_link, "confirmation"); } catch (e) { toast(e.message); } });
     },
   };
-  function platformLinks() { const l = S.me.config.platform_links || {}; return [["windows", "Windows"], ["ios", "iPhone"], ["android", "Android"], ["web", "Web trader"]].filter(([k]) => l[k]).map(([k, lb]) => `<a class="btn sm" href="${esc(l[k])}" target="_blank" rel="noopener">${lb}</a>`).join(""); }
+  VIEWS.money = {
+    title: "Money",
+    render(pg) {
+      const me = S.me, recent = me.payments.slice(0, 8);
+      pg.innerHTML = `<div class="hgrid"><div>
+        <section class="bal" style="background:var(--soft);color:var(--fg)"><div><div class="l" style="color:var(--muted)">Total in live accounts</div><div class="v">${money(me.totals.balance)}</div><div class="s" style="color:var(--muted)">Deposited ${money(me.totals.deposits)} · withdrawn ${money(me.totals.withdrawals)}${me.totals.pending ? ` · ${me.totals.pending} in progress` : ""}</div></div>
+          <div class="hub3"><a class="dep" href="#deposit" style="background:var(--surface)"><span>${IC.dep}</span>Deposit</a><a href="#withdraw" style="background:var(--surface)"><span>${IC.wd}</span>Withdraw</a><a href="#transfer" style="background:var(--surface)"><span>${IC.tr}</span>Transfer</a></div></section>
+        <section class="card"><h3>Recent transactions <span class="sp"></span><a class="btn sm" href="#history">All transactions</a></h3>${recent.length ? `<div class="list">${recent.map(txRow).join("")}</div>` : '<div class="empty"><b>No transactions yet</b></div>'}</section></div>
+        <div><section class="card"><h3>Ways to pay</h3><div class="list">${me.config.methods.filter(m => m.deposit !== false).slice(0, 8).map(m => `<div class="li"><div><b>${esc(m.name)}</b>${m.min ? `<small>From $${esc(m.min)}</small>` : ""}</div></div>`).join("") || '<p class="muted">Ask your account manager.</p>'}</div></section>
+          <section class="card"><h3>Good to know</h3><p class="muted" style="font-size:14px">Withdrawals go back to the method you deposited with, in your own name. You can follow every request here.</p></section></div></div>`;
+    },
+  };
+  VIEWS.me = {
+    title: "Profile",
+    render(pg) {
+      const me = S.me, c = me.client, k = c.kyc.status, ini = ((c.first_name || "")[0] || "") + ((c.last_name || "")[0] || ""), ib = me.ib || {};
+      const row = (href, ic, t, sub, rt, rc) => `<a href="${href}">${ic}<span class="tx"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${rt ? `<span class="rt ${rc || ""}">${esc(rt)}</span>` : ""}${IC.chev}</a>`;
+      pg.innerHTML = `<div class="hgrid"><div>
+        <div class="phead"><span class="av" aria-hidden="true">${esc(ini)}</span><div style="flex:1;min-width:0"><b>${esc(c.first_name)} ${esc(c.last_name)}</b><small>${esc(c.email)}${c.dial_code ? " · " + esc(c.dial_code + " " + c.phone) : ""}</small></div>${kycPill(k)}</div>
+        <div class="mlist">${row("#documents", IC.doc, "Documents", "ID, selfie and proof of address", KYC[k] ? KYC[k][0] : "", k === "approved" ? "ok" : "todo")}${row("#profile", IC.user, "Personal details", "Name, address, date of birth")}${row("#profile", IC.shield, "Email and mobile", (c.email_verified_at ? "Email confirmed" : "Email not confirmed") + (c.phone_verified_at ? " · mobile confirmed" : ""), c.email_verified_at ? "" : "To do", "todo")}</div>
+        <div class="mlist">${row("#profile", IC.lock, "Password", "Change your client-area password")}${row("#profile", IC.shield, "Two-step login", "A code from an authenticator app at login", c.totp_enabled ? "On" : "Off · turn on", c.totp_enabled ? "ok" : "todo")}</div>
+        <div class="mlist">${row("#partner", IC.ptn, ib.status === "approved" || ib.status === "suspended" ? "Partner portal" : "Invite friends, earn commission", ib.status === "approved" ? "Links, clients, commission and payouts" : ib.status === "applied" ? "Application under review" : "Become a partner: your own link and earnings page")}${row("#support", IC.help, "Help and contact", "Questions, WhatsApp and email")}</div>
+        <div class="mlist"><button type="button" data-out style="color:var(--cta);font-weight:700">${IC.out}<span class="tx"><b>Sign out</b></span></button></div></div>
+        <div>${me.manager ? `<section class="card"><h3>Your account manager</h3><div class="mgr"><div class="av">${esc(me.manager.name.split(" ").map(x => x[0]).join("").slice(0, 2))}</div><div><b>${esc(me.manager.name)}</b></div></div></section>` : ""}
+          <section class="card"><h3>Download MetaTrader 5</h3><div class="dl">${platformLinks()}</div></section></div></div>`;
+      $$("[data-out]", pg).forEach(b => b.addEventListener("click", signOut));
+    },
+  };
+  function platformLinks(phone) { const l = S.me.config.platform_links || {}; return [["windows", "Windows"], ["ios", "iPhone"], ["android", "Android"], ["web", "Web trader"]].filter(([k]) => l[k] && (!phone || k === "ios" || k === "android")).map(([k, lb]) => `<a class="btn sm" href="${esc(l[k])}" target="_blank" rel="noopener">${lb}</a>`).join(""); }
   function accCard(a) {
     return `<div class="acc"><div class="hd"><b>${esc(a.type_name)}</b><span class="pill" style="--c:${a.kind === "live" ? "var(--cta)" : "var(--muted)"}">${a.kind === "live" ? "LIVE" : "DEMO"}</span>${accPill(a.status)}<span class="sp"></span>${a.status === "open" && a.kind === "live" ? `<a class="btn sm" href="#deposit?a=${esc(a.id)}">Deposit</a><a class="btn sm" href="#withdraw?a=${esc(a.id)}">Withdraw</a>` : ""}</div>
       ${a.status === "open" ? `<dl><div><dt>MT5 login</dt><dd>${esc(a.login)}</dd></div><div><dt>Server</dt><dd>${esc(a.server || "—")}</dd></div><div><dt>Leverage</dt><dd>1:${esc(a.leverage)}</dd></div><div><dt>Balance</dt><dd>${a.balance_at || a.kind === "demo" ? money(a.balance, a.currency) : "—"}</dd></div></dl>
@@ -447,6 +491,8 @@
       wireAccCards(pg);
     },
   };
+  // plain words for account types without a description (same as the sign-up page)
+  const plainDesc = t => { const n = (t.id + " " + t.name).toLowerCase(); return /stp|standard|std/.test(n) ? "No commission: the only cost is the spread. Best for most traders." : /ecn|raw|pro/.test(n) ? "Tightest spreads plus a small commission per lot. For active traders." : /cent/.test(n) ? "Balance shown in cents, so you can trade very small while you learn." : /swap|islam/.test(n) ? "No overnight swap charges." : ""; };
   function newAccount(pg, r) {
     const me = S.me, kind = r.q.kind === "demo" ? "demo" : "live", c = me.client, types = kind === "demo" && me.config.demo_account_types ? me.config.demo_account_types : me.config.account_types;
     const blocked = kind === "live" && me.config.require_kyc_for_live && c.kyc.status !== "approved";
@@ -455,7 +501,7 @@
       ${!c.email_verified_at ? '<div class="note warn">Confirm your email first. We sent you a link when you registered.</div>' : ""}
       ${blocked ? `<div class="note warn">Your documents need to be approved before we open a live account. <a href="#documents">Upload documents</a>. You can open a demo account now.</div>` : ""}
       <form id="f" class="card" style="display:grid;gap:18px" novalidate>
-        <div><h3>Account type</h3><div class="choices">${(() => { const bt = kind === "live" ? (me.blocked_types || []) : [], first = (types.find(t => !bt.includes(t.id)) || {}).id; return types.map(t => { const off = bt.includes(t.id); return `<label class="choice" ${off ? 'style="opacity:.55"' : ""}><input type="radio" name="type" value="${esc(t.id)}" ${t.id === first ? "checked" : ""} ${off ? "disabled" : ""}><b>${esc(t.name)}</b><small>${off ? "You already have this account. Contact support to open another one." : esc(t.desc || "")}</small>${kind === "live" && !off ? `<span class="mono muted">Min. first deposit $${t.min_deposit}</span>` : ""}</label>`; }).join(""); })()}</div></div>
+        <div><h3>Account type</h3><div class="choices">${(() => { const bt = kind === "live" ? (me.blocked_types || []) : [], first = (types.find(t => !bt.includes(t.id)) || {}).id; return types.map(t => { const off = bt.includes(t.id); return `<label class="choice" ${off ? 'style="opacity:.55"' : ""}><input type="radio" name="type" value="${esc(t.id)}" ${t.id === first ? "checked" : ""} ${off ? "disabled" : ""}>${t.id === types[0].id && types.length > 1 && !off ? '<span class="pill" style="--c:#B7791F;justify-self:start">Most popular</span>' : ""}<b>${esc(t.name)}</b><small>${off ? "You already have this account. Contact support to open another one." : esc(t.desc || plainDesc(t))}</small>${kind === "live" && !off ? `<span class="mono muted">Min. first deposit $${t.min_deposit}</span>` : ""}</label>`; }).join(""); })()}</div></div>
         <div class="grid2">${fld("Leverage", `<select class="in" name="leverage" id="lev"></select>`)}${fld("Account currency", `<select class="in" name="currency" id="cur"></select>`)}${kind === "demo" && api() && me.config.demo_options ? fld("Practice balance", sel("demo_balance", me.config.demo_options.balances.filter(b => b <= me.config.demo_options.max).map(b => [String(b), "$" + Number(b).toLocaleString("en-US")]), String(me.config.demo_options.balances.filter(b => b <= me.config.demo_options.max).slice(-1)[0]))) : ""}${kind === "demo" && !api() ? fld("Practice balance", sel("demo_balance", [["10000", "$10,000"], ["50000", "$50,000"], ["100000", "$100,000"]], "10000")) : ""}</div>
         <p class="muted" style="font-size:13px">Higher leverage increases both potential profit and potential loss. ${kind === "live" ? "We open your account within one business day and email you the login." : (dopt ? `Practice account: the balance is not real money and can't be withdrawn. If you don't log in or trade for ${esc(me.config.demo_release_days || 7)} days it's released and removed from your client area.` : "Practice with virtual money. Nothing you do on a demo affects real money.")}</p>
         <p class="form-err" hidden></p>

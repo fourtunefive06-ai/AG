@@ -460,6 +460,59 @@
     },
   };
 
+
+  /* Offer banners on the client Home (Jan 2): admins add, order, target and schedule them; clients can hide one. */
+  const BN_STYLES = [["navy", "Navy"], ["blue", "Blue"], ["red", "Red"], ["gold", "Gold"], ["green", "Green"]];
+  const BN_COL = { navy: ["#14213D", "#FFFFFF"], blue: ["#1F4FB8", "#FFFFFF"], red: ["#C21F34", "#FFFFFF"], gold: ["#F2E6C9", "#14213D"], green: ["#0F6B45", "#FFFFFF"] };
+  const BN_AUD = [["all", "Everyone"], ["not_verified", "Not verified yet"], ["verified_not_funded", "Verified, no deposit yet"], ["not_funded", "No deposit yet"], ["funded", "Has deposited"], ["not_partner", "Not a partner"]];
+  const BN_LINKS = [["#deposit", "Deposit page"], ["#accounts/new", "Open an account"], ["#accounts/new?kind=demo", "Free demo"], ["#documents", "Documents"], ["#partner", "Partner programme"], ["#support", "Help"]];
+  const BN_TPL = [
+    { title: "[X]% bonus on your first deposit", text: "Up to $[MAX] extra to trade with. Terms apply.", cta: "Deposit now", link: "#deposit", style: "navy", audience: "not_funded" },
+    { title: "Invite friends, earn on every trade", text: "Your own link. Commission paid to MT5, bank or USDT.", cta: "Become a partner", link: "#partner", style: "blue", audience: "not_partner" },
+    { title: "New to trading? Practise free", text: "A $10,000 demo with the same conditions as a real account.", cta: "Open a demo", link: "#accounts/new?kind=demo", style: "gold", audience: "not_funded" },
+    { title: "Get your $100 joining bonus", text: "Verify your ID to receive it. Terms apply.", cta: "Verify now", link: "#documents", style: "red", audience: "not_verified" }];
+  async function bannersEditor(page) {
+    const box = document.createElement("div"); box.className = "c-card"; box.style.cssText = "display:grid;gap:14px;max-width:980px;margin-top:16px"; page.appendChild(box);
+    let list; try { list = await API.call("bannersView"); } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+    const row = (b, i) => { const [bg, fg] = BN_COL[b.style] || BN_COL.navy, custom = b.link && !BN_LINKS.some(l => l[0] === b.link);
+      return `<div class="c-card" data-b="${esc(b.id || "")}" style="padding:12px;display:grid;gap:10px">
+        <div class="c-row" style="gap:8px;align-items:center"><b style="flex:1">Banner ${i + 1}</b><label class="c-switch"><input type="checkbox" name="enabled" ${b.enabled !== false ? "checked" : ""}><span>Shown</span></label>
+          <button type="button" class="c-btn sm" data-up ${i ? "" : "disabled"} aria-label="Move up">↑</button><button type="button" class="c-btn sm" data-down aria-label="Move down">↓</button><button type="button" class="c-btn sm" data-bdel>Delete</button></div>
+        <div data-prev style="border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:center;background:${bg};color:${fg}">${b.image ? `<img src="${esc(b.image)}" alt="" style="width:64px;height:48px;object-fit:cover;border-radius:10px">` : ""}<div style="flex:1"><b data-pt>${esc(b.title || "Title")}</b><div data-px style="font-size:13px;opacity:.85">${esc(b.text || "")}</div></div>${b.cta ? `<span data-pc style="background:rgba(255,255,255,.9);color:#14213D;border-radius:18px;padding:6px 12px;font-weight:700;font-size:13px">${esc(b.cta)}</span>` : ""}</div>
+        <div class="c-grid">${field("Title (up to 80 characters)", inp("title", b.title, 'maxlength="80"'))}${field("Text (up to 180)", inp("text", b.text || "", 'maxlength="180"'))}${field("Button text (optional)", inp("cta", b.cta || "", 'maxlength="30"'))}
+          ${field("Button opens", sel("linksel", BN_LINKS.concat([["custom", "Another link (https://…)"], ["", "No link"]]), custom ? "custom" : (b.link || "")))}${field("Link", inp("link", b.link || "", 'placeholder="https://…"' + (custom ? "" : " hidden")))}
+          ${field("Colour", sel("style", BN_STYLES, b.style || "navy"))}${field("Who sees it", sel("audience", BN_AUD, b.audience || "all"))}${field("From (optional)", inp("starts", b.starts || "", 'type="date"'))}${field("Until (optional)", inp("ends", b.ends || "", 'type="date"'))}
+          <label class="c-field"><span>Picture (optional, PNG/JPG/WebP under 200 KB)</span><input class="c-in" type="file" accept="image/png,image/jpeg,image/webp" data-bimg><input type="hidden" name="image" value="${esc(b.image || "")}"></label>${b.image ? '<div><button type="button" class="c-btn sm" data-bnoimg>Remove picture</button></div>' : ""}</div></div>`; };
+    const draw = () => {
+      box.innerHTML = `<h3>Offer banners on the client Home <small class="muted" style="font-weight:500">phone and computer</small></h3>
+        <p class="muted" style="font-size:12.5px;margin-top:-6px">Shown in this order on the client's Home page, one at a time with dots. Clients can hide a banner. Use "Who sees it" to show an offer only to the right people, and dates for time-limited offers. Check amounts and terms with compliance before switching a banner on.</p>
+        <div data-list style="display:grid;gap:10px">${list.length ? list.map(row).join("") : '<p class="muted">No banners yet.</p>'}</div>
+        <div class="c-row" style="gap:8px;flex-wrap:wrap"><button type="button" class="c-btn sm" data-badd>Add a banner</button>${BN_TPL.map((t, i) => `<button type="button" class="c-btn sm" data-btpl="${i}">+ ${esc(t.title.replace("[X]%", "%").replace("$[MAX]", ""))}</button>`).join("")}</div>
+        <p class="err-msg" hidden></p><div><button type="button" class="c-btn pri" data-bsave>Save banners</button></div>`;
+      wire();
+    };
+    const collect = () => $$("[data-b]", box).map(el => { const g = n => el.querySelector(`[name=${n}]`); const ls = g("linksel").value;
+      return { id: el.dataset.b, title: g("title").value, text: g("text").value, cta: g("cta").value, link: ls === "custom" ? g("link").value.trim() : ls, style: g("style").value, audience: g("audience").value, starts: g("starts").value, ends: g("ends").value, enabled: g("enabled").checked, image: g("image").value }; });
+    function wire() {
+      $$("[data-b]", box).forEach((el, i) => {
+        const g = n => el.querySelector(`[name=${n}]`), prev = () => { const [bg, fg] = BN_COL[g("style").value] || BN_COL.navy, pv = el.querySelector("[data-prev]"); pv.style.background = bg; pv.style.color = fg; pv.querySelector("[data-pt]").textContent = g("title").value || "Title"; pv.querySelector("[data-px]").textContent = g("text").value; };
+        ["title", "text", "style"].forEach(n => g(n).addEventListener("input", prev));
+        const lk = () => { const cu = g("linksel").value === "custom"; g("link").hidden = !cu; g("link").closest("label").hidden = !cu; return cu; }; lk(); g("linksel").addEventListener("change", () => { if (lk()) g("link").focus(); });
+        el.querySelector("[data-bdel]").onclick = () => { list = collect(); list.splice(i, 1); draw(); };
+        el.querySelector("[data-up]").onclick = () => { list = collect(); if (i) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; } draw(); };
+        el.querySelector("[data-down]").onclick = () => { list = collect(); if (i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; } draw(); };
+        const nb = el.querySelector("[data-bnoimg]"); if (nb) nb.onclick = () => { list = collect(); list[i].image = ""; draw(); };
+        el.querySelector("[data-bimg]").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; if (f.size > 200000) { toast("The picture must be under 200 KB"); e.target.value = ""; return; }
+          const rd = new FileReader(); rd.onload = () => { list = collect(); list[i].image = String(rd.result); draw(); }; rd.readAsDataURL(f); });
+      });
+      $("[data-badd]", box).onclick = () => { list = collect(); if (list.length >= 10) return toast("Up to 10 banners"); list.push({ title: "", style: "navy", audience: "all", enabled: false }); draw(); };
+      $$("[data-btpl]", box).forEach(b => b.onclick = () => { list = collect(); if (list.length >= 10) return toast("Up to 10 banners"); list.push(Object.assign({ enabled: false }, BN_TPL[+b.dataset.btpl])); draw(); toast("Added, switched off. Fill in the real amounts, then switch it on and save."); });
+      $("[data-bsave]", box).onclick = async e => { const er = $(".err-msg", box); er.hidden = true; e.target.disabled = true;
+        try { list = await API.call("saveBanners", collect()); toast("Banners saved"); draw(); } catch (err) { er.textContent = err.message; er.hidden = false; } finally { if (e.target.isConnected) e.target.disabled = false; } };
+    }
+    draw();
+  }
+
   /* ------------------------------------------------------------ client-area settings (admin) */
   C.views.portalsettings = {
     title: "Client area settings",
@@ -502,6 +555,7 @@ ${cy ? `<div class="c-card" style="max-width:980px"><b>CyrafaPay (Visa / Masterc
         <h3>MetaTrader 5 download links</h3><div class="c-grid">${["windows", "ios", "android", "web"].map(k => field(k === "ios" ? "iPhone" : k[0].toUpperCase() + k.slice(1), inp("pl_" + k, (p.platform_links || {})[k] || ""))).join("")}</div>
         <p class="err-msg" hidden></p><div><button class="c-btn pri" type="submit">Save client area settings</button></div></form>`;
       const bw = $("#bzW"); if (bw) bw.addEventListener("click", async () => { try { const w = await API.call("gatewayWallets"); modal({ title: "B2BINPAY wallets", wide: true, body: w.length ? `<table class="c-table"><thead><tr><th>Wallet ID</th><th>Name</th><th>Type</th><th class="r">Balance</th></tr></thead><tbody>${w.map(x => `<tr><td class="mono"><b>${esc(x.id)}</b></td><td>${esc(x.label)}</td><td>${x.type === 1 ? "Merchant" : x.type === 2 ? "Enterprise" : esc(x.type)}</td><td class="num">${esc(x.balance)}</td></tr>`).join("")}</tbody></table><p class="muted" style="font-size:12.5px">Use a Merchant wallet for USDT deposits: it gives each deposit its own payment page, amount and time limit.</p>` : "<p>No wallets found.</p>" }); } catch (e) { toast(e.message); } });
+      bannersEditor(page);
       C.wireMt5Card(page);
       $("#emTest").addEventListener("click", async () => { try { const x = await API.call("sendTestEmail"); toast("Test email sent to " + x.to + ". Save first if you changed anything."); } catch (err) { toast(err.message); } });
       if (api) C.mt5GroupCheck(page);
