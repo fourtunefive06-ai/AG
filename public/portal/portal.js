@@ -148,6 +148,8 @@
     const r = parse();
     if (r.path === "verify") return verifyPage(r.q.t);
     if (r.path === "reset") return resetPage(r.q.t);
+    // Jan 2027: new sign-ups use the quick sign-up journey (/start); ?classic=1 keeps the old form (used when /start is switched off)
+    if (r.path === "register" && !r.q.classic) { const q = new URLSearchParams(location.search); Object.entries(r.q).forEach(([k, v]) => { if (!q.has(k)) q.set(k, v); }); const qs = q.toString(); location.replace("/start" + (qs ? "?" + qs : "")); return; }
     if (!PUBLIC.includes(r.path)) {
       try { S.me = await rpc("me"); } // fresh on every page: the team may have acted since
       catch (e) {

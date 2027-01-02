@@ -370,7 +370,7 @@ footer a:hover{color:var(--band-fg)}
 <script>
 window.ABSEL_CONFIG = {
   leadEndpoint: "/api/leads",  // the Node backend (server.js). Change only if you post leads somewhere else.
-  registerUrl: "/portal/#register",
+  registerUrl: "/start",
   loginUrl: "/portal/",
   whatsapp: "447576077989",
   popupDelaySeconds: 35,       // auto-open the popup once per visit after this many seconds (0 = off)
@@ -593,7 +593,7 @@ window.ABSEL_CONFIG = {
       <p>Programmes for introducers, fund managers and strategy providers, with a dedicated partner manager.</p>
     </div>
     <div class="partners">
-      <div class="partner" id="ib-card"><span class="kind">IB programme</span><h3>Introducing Brokers</h3><p>Earn a commission on every lot your clients trade, plus an optional bonus per first deposit. Recruit sub-partners and earn an override on their clients. Track clicks, sign-ups and commission in the Partner section of the client area, with monthly payouts from $50 to your MT5 account, bank or USDT.</p><p class="ib-invite" hidden style="font-size:14px;margin:6px 0 0"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-line" href="/portal/#register">Register, then apply</a><a class="btn btn-line" href="/portal/#partner">Sign in to apply</a></div></div>
+      <div class="partner" id="ib-card"><span class="kind">IB programme</span><h3>Introducing Brokers</h3><p>Earn a commission on every lot your clients trade, plus an optional bonus per first deposit. Recruit sub-partners and earn an override on their clients. Track clicks, sign-ups and commission in the Partner section of the client area, with monthly payouts from $50 to your MT5 account, bank or USDT.</p><p class="ib-invite" hidden style="font-size:14px;margin:6px 0 0"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-line" href="/start">Register, then apply</a><a class="btn btn-line" href="/portal/#partner">Sign in to apply</a></div></div>
       <div class="partner"><span class="kind">PAMM / MAM</span><h3>Money Managers</h3><p>Trade multiple client accounts from one master account with flexible allocation methods.</p><button class="btn btn-line" data-open-lead data-interest="PAMM / MAM">Talk to us</button></div>
       <div class="partner"><span class="kind">Copy trading</span><h3>Social Trading</h3><p>Publish your strategy and earn performance fees when followers copy your trades.</p><button class="btn btn-line" data-open-lead data-interest="Social trading">Become a provider</button></div>
     </div>
@@ -622,7 +622,7 @@ window.ABSEL_CONFIG = {
     <div><h2>Your account manager is one call away.</h2><p>Leave your number and we'll help you open, verify and fund your account.</p></div>
     <div class="hero-ctas" style="margin-top:0">
       <button class="btn btn-white" data-open-lead>Request a call back</button>
-      <a class="btn btn-line-white" data-cfg-href="registerUrl" href="/portal/#register">Open account now</a>
+      <a class="btn btn-line-white" data-cfg-href="registerUrl" href="/start">Open account now</a>
     </div>
   </div>
 </section>
@@ -727,7 +727,7 @@ window.ABSEL_CONFIG = {
     <h3>Thanks, <span class="dname"></span>. Your request is in.</h3>
     <p>An Absel Global account specialist will contact you within one business day. Want to skip the wait? Start your registration now.</p>
     <div class="hero-ctas" style="margin-top:20px">
-      <a class="btn btn-cta reg-link" href="/portal/#register">Open your account now</a>
+      <a class="btn btn-cta reg-link" href="/start">Open your account now</a>
       <a class="btn btn-line wa-link" href="https://wa.me/447576077989" target="_blank" rel="noopener">WhatsApp us</a>
     </div>
     <p class="ref"></p>
@@ -752,7 +752,7 @@ window.ABSEL_CONFIG = {
   /* config links */
   $$("[data-cfg-href]").forEach(function(a){var v=CFG[a.dataset.cfgHref];if(v)a.href=v});
   if(CFG.whatsapp) $("#waBtn").href="https://wa.me/"+CFG.whatsapp;
-  $$('a[href="/portal/#register"]').forEach(function(a){if(CFG.registerUrl)a.setAttribute("href",CFG.registerUrl)});
+  $$('a[href="/start"]').forEach(function(a){if(CFG.registerUrl)a.setAttribute("href",CFG.registerUrl)});
   $$('a[href="/portal/"]').forEach(function(a){if(CFG.loginUrl)a.setAttribute("href",CFG.loginUrl)});
   $$('[data-site="email"]').forEach(function(el){if(CFG.supportEmail)el.textContent=CFG.supportEmail});
   // The page spells the original number with spaces; a changed number shows as +digits
